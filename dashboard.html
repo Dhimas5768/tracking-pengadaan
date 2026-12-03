@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="Dashboard pengelolaan permintaan dan proses pengadaan barang Agrinas.">
+  <title>Dashboard - Tracking Pengadaan</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+  <nav class="navbar">
+    <h2>Tracking Pengadaan</h2>
+    <div class="navbar-actions">
+      <a href="index.html" class="navbar-link">Halaman lacak</a>
+      <span id="infoUser">Memuat…</span>
+      <button type="button" id="btnLogout" class="btn-login">Keluar</button>
+    </div>
+  </nav>
+
+ <main class="dashboard-container">
+    <header class="dashboard-intro">
+      <h1 id="dashboardTitle">Dashboard Pengadaan</h1>
+      <p id="dashboardSubtitle"></p>
+    </header>
+
+    <!-- Form Pengajuan Baru (Role USER / PIC Unit) -->
+    <section id="sectionFormUser" class="card" style="display: none;">
+      <h2>Buat Pengajuan Permintaan Barang</h2>
+      <form id="formPengajuan">
+        <div id="revisionModeBanner" role="status" aria-live="polite" style="display: none; margin-bottom: 16px; padding: 12px 16px; border: 1px solid #a7f3d0; border-radius: 8px; background: #ecfdf5; color: #047857;">
+          <strong>Mode Revisi</strong>
+          <p>Dokumen: <span id="revisionDocumentNumber"></span></p>
+          <p>Alasan penolakan: <span id="revisionReason"></span></p>
+          <button type="button" id="btnCancelRevision" class="btn-sm btn-gray">Batal Revisi</button>
+        </div>
+        <div class="form-grid">
+          <div class="form-group">
+            <label for="noDokumen">Nomor Dokumen</label>
+            <input type="text" id="noDokumen" placeholder="Contoh: DOC-003" required>
+          </div>
+          <div class="form-group">
+            <label for="unitKerja">Unit Kerja / PIC Pengaju</label>
+            <input type="text" id="unitKerja" placeholder="Contoh: PKS CP1 / Kebun / Pabrik" required>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="judulPermintaan">Nama Permintaan Barang</label>
+          <input type="text" id="judulPermintaan" placeholder="Contoh: Pengadaan Baut, Skrup & Alat Panen" required>
+        </div>
+
+        <div class="form-group">
+          <label for="deskripsiBarang">Deskripsi Barang & Kebutuhan Operasional</label>
+          <textarea id="deskripsiBarang" rows="2" placeholder="Contoh: Baut baja M12 50 pcs, skrup 100 pcs untuk perawatan mesin pabrik…" required></textarea>
+        </div>
+
+        <div class="form-grid">
+          <div class="form-group">
+            <label for="fileKak">Upload Spek Teknis (PDF/Gambar)</label>
+            <input type="file" id="fileKak" accept=".pdf,.jpg,.jpeg,.png">
+          </div>
+          <div class="form-group">
+            <label for="catatanAwal">Catatan PIC (Opsional)</label>
+            <input type="text" id="catatanAwal" placeholder="Contoh: Spesifikasi teknis sudah dilengkapi PIC PKS CP1">
+          </div>
+        </div>
+
+        <button type="submit" id="btnKirimPengajuan" class="btn-login">Kirim ke Kabag Tanaman</button>
+      </form>
+    </section>
+
+    <section class="summary-grid" aria-label="Ringkasan permintaan">
+      <article class="summary-card">
+        <h3>Total Pengajuan</h3>
+        <p id="kpiTotal" class="summary-value">0</p>
+      </article>
+      <article class="summary-card">
+        <h3>Sedang di HPS</h3>
+        <p id="kpiHps" class="summary-value">0</p>
+      </article>
+      <article class="summary-card summary-card-alert">
+        <h3>Lewat Target 3 Hari</h3>
+        <p id="kpiSla" class="summary-value">0</p>
+      </article>
+      <article class="summary-card">
+        <h3>Selesai</h3>
+        <p id="kpiSelesai" class="summary-value">0</p>
+      </article>
+    </section>
+
+    <!-- Tabel Daftar Permintaan Barang -->
+    <section class="card">
+      <div class="table-heading">
+        <h3 id="judulTabel">Daftar Permintaan Barang</h3>
+        <div class="quick-filters" role="group" aria-label="Filter cepat permintaan">
+          <button type="button" id="filterAllDocs" class="quick-filter is-active" aria-pressed="true">Semua Dokumen</button>
+          <button type="button" id="filterMyActions" class="quick-filter" aria-pressed="false">Perlu Aksi Saya</button>
+        </div>
+        <div class="table-toolbar">
+          <div class="table-filters">
+            <label class="visually-hidden" for="searchPermintaan">Cari permintaan</label>
+            <input type="search" id="searchPermintaan" class="table-search" placeholder="Cari dokumen, unit, atau barang">
+            <label class="visually-hidden" for="filterStatus">Filter status</label>
+            <select id="filterStatus" class="table-status-filter">
+              <option value="semua">Semua status</option>
+              <option value="revisi">Perlu Revisi</option>
+              <option value="kabag">Kabag & KAK</option>
+              <option value="hps">Tim HPS (SLA 3 Hari)</option>
+              <option value="pembelian">Proses Pembelian</option>
+              <option value="selesai">Selesai</option>
+            </select>
+            <label class="visually-hidden" for="filterUnitKerja">Filter kebun atau unit kerja</label>
+            <select id="filterUnitKerja" class="table-unit-filter">
+              <option value="">Semua Kebun / Unit</option>
+            </select>
+          </div>
+          <div class="report-toolbar" aria-label="Export laporan">
+            <label for="reportStartDate">Dari</label>
+            <input type="date" id="reportStartDate">
+            <label for="reportEndDate">Sampai</label>
+            <input type="date" id="reportEndDate">
+            <button type="button" id="btnExportExcel" class="btn-sm btn-green">Export Excel</button>
+          </div>
+        </div>
+      </div>
+      <div class="table-wrapper">
+        <table>
+          <thead>
+            <tr>
+              <th>No. Dok & Unit</th>
+              <th>Barang & Spek Teknis</th>
+              <th>Status & Target SLA (3 Hari)</th>
+              <th>Aksi</th>
+            </tr>
+          </thead>
+          <tbody id="tabelBody">
+            <tr><td colspan="4" class="table-loading">Memuat data…</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+  </main>
+
+  <div id="toastContainer" class="toast-container" role="status" aria-live="polite" aria-atomic="false"></div>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@emailjs/browser@4/dist/email.min.js"></script>
+  <script src="js/supabase.js"></script>
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+  <script src="js/dashboard.js"></script>
+</body>
+</html>

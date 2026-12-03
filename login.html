@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="Masuk ke sistem tracking pengadaan barang Agrinas.">
+  <title>Login - Tracking Pengadaan</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body class="login-page">
+
+  <div class="login-container">
+    <h2>Login Sistem</h2>
+    <p class="login-subtitle">Masuk sesuai akun divisi / role Anda</p>
+
+    <div id="loginError" class="alert-error"></div>
+
+    <form id="formLogin">
+      <div class="form-group">
+        <label for="email">Email</label>
+        <input type="email" id="email" placeholder="contoh: user@agrinas.test" required>
+      </div>
+      <div class="form-group">
+        <label for="password">Password</label>
+        <input type="password" id="password" placeholder="Masukkan password" required>
+      </div>
+      <button type="submit" class="btn-full" id="btnSubmit">Masuk</button>
+    </form>
+
+    <a href="index.html" class="back-link">← Kembali ke Halaman Lacak</a>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="js/supabase.js"></script>
+  <script src="js/login.js"></script>
+</body>
+</html>

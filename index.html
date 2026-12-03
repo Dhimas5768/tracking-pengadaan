@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="Pantau status terkini permintaan dan pengadaan barang Agrinas.">
+  <title>Dashboard Umum Monitoring - Tracking Pengadaan</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+  <nav class="navbar">
+    <h2>Tracking Pengadaan</h2>
+    <a href="login.html" class="btn-login">Login Staff / User</a>
+  </nav>
+
+  <main class="container">
+    <!-- Form Pencarian -->
+    <section class="search-card">
+      <h1>Dashboard Umum Monitoring</h1>
+      <p>Pantau status, unit asal, dan posisi terkini setiap permintaan pengadaan barang.</p>
+      <form id="formTracking" class="search-box">
+        <label for="inputNoDok" class="visually-hidden">Cari nomor surat, barang, atau unit</label>
+        <input type="search" id="inputNoDok" name="nomor_dokumen" maxlength="150" placeholder="Cari nomor surat, nama barang, atau lokasi / unit">
+        <button type="submit">Cari Dokumen</button>
+      </form>
+    </section>
+
+    <section class="card public-dashboard" aria-labelledby="publicDashboardTitle">
+      <div class="table-heading">
+        <h3 id="publicDashboardTitle">Daftar Permintaan Barang</h3>
+        <div class="public-table-tools">
+          <label class="visually-hidden" for="filterPublicUnit">Filter kebun atau unit kerja</label>
+          <select id="filterPublicUnit" class="table-unit-filter">
+            <option value="">Semua Kebun / Unit</option>
+          </select>
+          <p id="publicDocumentCount" class="table-muted" aria-live="polite"></p>
+        </div>
+      </div>
+      <div class="table-wrapper">
+        <table id="publicDocumentsTable">
+          <thead>
+            <tr>
+              <th>No. Surat / Dokumen</th>
+              <th>Nama / Perihal Barang</th>
+              <th>Lokasi / Unit Asal</th>
+              <th>Status & Posisi Terkini</th>
+              <th>Aksi</th>
+            </tr>
+          </thead>
+          <tbody id="publicDocumentsBody">
+            <tr><td colspan="5" class="table-loading">Memuat daftar permintaan…</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="processGuide" class="process-guide" aria-labelledby="processGuideTitle">
+      <h2 id="processGuideTitle">Alur pengajuan barang</h2>
+      <ol class="process-guide-steps">
+        <li><span class="guide-number">1</span><span>Pengajuan Unit</span></li>
+        <li><span class="guide-number">2</span><span>Kabag & KAK</span></li>
+        <li><span class="guide-number">3</span><span>Tim HPS</span></li>
+        <li><span class="guide-number">4</span><span>Tim Pengadaan</span></li>
+      </ol>
+    </section>
+
+    <!-- Pesan Jika Tidak Ditemukan -->
+    <div id="pesanError" class="alert-error"></div>
+
+    <!-- Hasil Tracking -->
+    <section id="hasilTracking" class="result-card">
+      <div class="doc-header">
+        <div class="doc-summary">
+          <div class="doc-no">
+            <span class="doc-meta-pill">Nomor dokumen: <strong id="outNoDok">-</strong></span>
+            <span class="doc-meta-pill">Unit: <strong id="outUnit">-</strong></span>
+          </div>
+          <h2 id="outJudul" class="doc-title">-</h2>
+          <div id="docInfo" class="doc-info">
+            <p id="outDeskripsi" class="doc-description"></p>
+            <p id="outRejectionReason" class="doc-description"></p>
+          </div>
+        </div>
+        <div class="badges">
+          <span id="outPic" class="badge-pic">PIC: -</span>
+          <span id="outStuck" class="badge-stuck">Melewati target 3 hari</span>
+        </div>
+      </div>
+
+      <!-- Progress Bar 4 Tahap -->
+      <div class="stepper">
+        <div class="step" id="step-1">
+          <div class="step-circle">1</div>
+          <div class="step-label">Pengajuan Unit</div>
+        </div>
+        <div class="step" id="step-2">
+          <div class="step-circle">2</div>
+          <div class="step-label">Kabag & KAK</div>
+        </div>
+        <div class="step" id="step-3">
+          <div class="step-circle">3</div>
+          <div class="step-label">Tim HPS</div>
+        </div>
+        <div class="step" id="step-4">
+          <div class="step-circle">4</div>
+          <div class="step-label">Tim Pengadaan</div>
+        </div>
+      </div>
+
+      <!-- Riwayat Timeline -->
+      <h3 class="timeline-title">Riwayat Perjalanan Dokumen</h3>
+      <ul id="timelineList" class="timeline"></ul>
+    </section>
+  </main>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="js/supabase.js"></script>
+  <script src="js/tracking.js"></script>
+</body>
+</html>

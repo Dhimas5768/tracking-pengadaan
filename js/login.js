@@ -1,0 +1,36 @@
+const formLogin = document.getElementById('formLogin');
+const loginError = document.getElementById('loginError');
+const btnSubmit = document.getElementById('btnSubmit');
+
+formLogin.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  loginError.style.display = 'none';
+
+  const email = document.getElementById('email').value.trim();
+  const password = document.getElementById('password').value;
+  const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+  if (!email || !password || !emailPattern.test(email)) {
+    loginError.textContent = 'Masukkan email yang valid dan password.';
+    loginError.style.display = 'block';
+    return;
+  }
+
+  btnSubmit.textContent = 'Memproses...';
+  btnSubmit.disabled = true;
+
+  const { error } = await db.auth.signInWithPassword({
+    email: email,
+    password: password
+  });
+
+  if (error) {
+    loginError.textContent = 'Login gagal: Email atau password salah.';
+    loginError.style.display = 'block';
+    btnSubmit.textContent = 'Masuk';
+    btnSubmit.disabled = false;
+    return;
+  }
+
+  window.location.href = 'dashboard.html';
+});
