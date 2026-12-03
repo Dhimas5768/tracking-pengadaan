@@ -1,13 +1,25 @@
 const formLogin = document.getElementById('formLogin');
 const loginError = document.getElementById('loginError');
 const btnSubmit = document.getElementById('btnSubmit');
+const passwordInput = document.getElementById('password');
+const togglePassword = document.getElementById('togglePassword');
+
+togglePassword.addEventListener('click', () => {
+  const isPasswordVisible = passwordInput.type === 'password';
+  passwordInput.type = isPasswordVisible ? 'text' : 'password';
+  togglePassword.setAttribute('aria-pressed', String(isPasswordVisible));
+  togglePassword.setAttribute(
+    'aria-label',
+    isPasswordVisible ? 'Sembunyikan password' : 'Tampilkan password'
+  );
+});
 
 formLogin.addEventListener('submit', async (e) => {
   e.preventDefault();
   loginError.style.display = 'none';
 
   const email = document.getElementById('email').value.trim();
-  const password = document.getElementById('password').value;
+  const password = passwordInput.value;
   const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
   if (!email || !password || !emailPattern.test(email)) {
