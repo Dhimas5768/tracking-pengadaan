@@ -1,3 +1,4 @@
+(() => {
 const formLogin = document.getElementById('formLogin');
 const loginError = document.getElementById('loginError');
 const btnSubmit = document.getElementById('btnSubmit');
@@ -17,6 +18,12 @@ togglePassword.addEventListener('click', () => {
 formLogin.addEventListener('submit', async (e) => {
   e.preventDefault();
   loginError.style.display = 'none';
+
+  if (!db) {
+    loginError.textContent = 'Layanan sistem tidak dapat dimuat. Periksa koneksi internet lalu muat ulang halaman.';
+    loginError.style.display = 'block';
+    return;
+  }
 
   const email = document.getElementById('email').value.trim();
   const password = passwordInput.value;
@@ -46,3 +53,4 @@ formLogin.addEventListener('submit', async (e) => {
 
   window.location.href = 'dashboard.html';
 });
+})();

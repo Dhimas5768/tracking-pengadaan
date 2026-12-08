@@ -1,9 +1,12 @@
+(() => {
 // Konfigurasi EmailJS
 const EMAILJS_PUBLIC_KEY = 'doBRX2mGH7z8QEMgU';
 const EMAILJS_SERVICE_ID = 'service_uxzwes8';
 const EMAILJS_TEMPLATE_ID = 'template_7w55p9h';
 
-emailjs.init(EMAILJS_PUBLIC_KEY);
+if (window.emailjs && typeof window.emailjs.init === 'function') {
+  window.emailjs.init(EMAILJS_PUBLIC_KEY);
+}
 
 function escapeHtml(value) {
   const entities = {
@@ -55,6 +58,7 @@ async function kirimNotifikasiEmail(permintaanId, statusBaru, picBaru, catatan) 
 
   const emailTujuan = String(docInfo?.profiles?.email || '').trim();
   if (!emailTujuan || /@agrinas\.co\.id$/i.test(emailTujuan)) return true;
+  if (!window.emailjs || typeof window.emailjs.send !== 'function') return false;
 
   try {
     await emailjs.send(EMAILJS_SERVICE_ID, EMAILJS_TEMPLATE_ID, {
@@ -241,11 +245,23 @@ function getPermintaanTerfilter() {
   });
 }
 
+let searchDebounceTimer = null;
+
 function terapkanFilterPermintaan() {
+  if (searchDebounceTimer !== null) {
+    window.clearTimeout(searchDebounceTimer);
+    searchDebounceTimer = null;
+  }
   renderTabelPermintaan(getPermintaanTerfilter());
 }
 
-document.getElementById('searchPermintaan').addEventListener('input', terapkanFilterPermintaan);
+document.getElementById('searchPermintaan').addEventListener('input', () => {
+  if (searchDebounceTimer !== null) window.clearTimeout(searchDebounceTimer);
+  searchDebounceTimer = window.setTimeout(() => {
+    searchDebounceTimer = null;
+    terapkanFilterPermintaan();
+  }, 180);
+});
 document.getElementById('filterStatus').addEventListener('change', terapkanFilterPermintaan);
 document.getElementById('filterUnitKerja').addEventListener('change', terapkanFilterPermintaan);
 document.getElementById('filterAllDocs').addEventListener('click', () => {
@@ -273,6 +289,15 @@ function perbaruiTombolFilterCepat() {
 
 // 1. Cek Login & Ambil Role
 async function initDashboard() {
+  if (!db) {
+    alert('Layanan sistem tidak dapat dimuat. Periksa koneksi internet lalu muat ulang halaman.');
+    const tbody = document.getElementById('tabelBody');
+    if (tbody) {
+      tbody.innerHTML = '<tr><td colspan="4" class="table-error">Layanan sistem gagal dimuat. Silakan muat ulang halaman.</td></tr>';
+    }
+    return;
+  }
+
   const { data: authData, error: authError } = await db.auth.getUser();
   if (authError) {
     console.error('Gagal memeriksa sesi pengguna:', authError);
@@ -297,6 +322,8 @@ async function initDashboard() {
   if (error || !profil) {
     if (error) console.error('Gagal memuat profil pengguna:', error);
     alert('Profil pengguna tidak dapat dimuat. Hubungi administrator.');
+    await db.auth.signOut().catch(() => {});
+    window.location.href = 'login.html';
     return;
   }
 
@@ -342,28 +369,41 @@ async function initDashboard() {
 // 2. Muat Daftar Permintaan Barang
 async function muatDataPermintaan() {
   const tbody = document.getElementById('tabelBody');
-  let query = db
-    .from('permintaan_barang')
-    .select('id,no_dokumen,unit_kerja,kabag_tujuan,judul_permintaan,deskripsi_barang,file_kak_url,tahap_kode,created_at,updated_at,status_saat_ini,pic_saat_ini,is_revisi');
+  const pageSize = 500;
+  const semuaData = [];
+  let start = 0;
 
-  if (isRoleKabag(currentProfile?.role)) {
-    query = query.eq('kabag_tujuan', currentProfile.role);
+  while (true) {
+    let query = db
+      .from('permintaan_barang')
+      .select('id,no_dokumen,unit_kerja,kabag_tujuan,judul_permintaan,deskripsi_barang,file_kak_url,tahap_kode,created_at,updated_at,status_saat_ini,pic_saat_ini,is_revisi');
+
+    if (isRoleKabag(currentProfile?.role)) {
+      query = query.eq('kabag_tujuan', currentProfile.role);
+    }
+
+    const { data, error } = await query
+      .order('updated_at', { ascending: false })
+      .order('id', { ascending: false })
+      .range(start, start + pageSize - 1);
+
+    if (error) {
+      console.error('Gagal memuat permintaan barang:', error);
+      permintaanData = [];
+      perbaruiRingkasan(permintaanData);
+      tbody.innerHTML = '<tr><td colspan="4" class="table-error">Data permintaan gagal dimuat. Silakan coba lagi.</td></tr>';
+      return;
+    }
+
+    const page = data || [];
+    semuaData.push(...page);
+    if (page.length < pageSize) break;
+    start += pageSize;
   }
 
-  const { data, error } = await query.order('updated_at', { ascending: false });
-
-  if (error) {
-    console.error('Gagal memuat permintaan barang:', error);
-    permintaanData = [];
-    perbaruiRingkasan(permintaanData);
-    tbody.innerHTML = '<tr><td colspan="4" class="table-error">Data permintaan gagal dimuat. Silakan coba lagi.</td></tr>';
-    return;
-  }
-
-  const rawData = data || [];
   permintaanData = isRoleKabag(currentProfile?.role)
-    ? rawData.filter((item) => item.kabag_tujuan === currentProfile.role)
-    : rawData;
+    ? semuaData.filter((item) => item.kabag_tujuan === currentProfile.role)
+    : semuaData;
   isiFilterUnitKerja(document.getElementById('filterUnitKerja'), permintaanData);
   await muatWaktuMasukHps(permintaanData);
   perbaruiRingkasan(permintaanData);
@@ -403,6 +443,12 @@ const DAFTAR_KEBUN_UNIT = [
   'KBL'
 ];
 
+const VALID_KEBUN_UNIT_SET = new Set(DAFTAR_KEBUN_UNIT);
+
+function isValidUnitKerja(unit) {
+  return VALID_KEBUN_UNIT_SET.has(unit);
+}
+
 function isiFilterUnitKerja(select, data) {
   const selectedUnit = select.value;
   const unitsByKey = new Map();
@@ -441,6 +487,12 @@ function getTanggalLaporan(item) {
   return { date, key };
 }
 
+function sanitizeExcelCell(value) {
+  const text = String(value ?? '');
+  if (!text) return '-';
+  return /^[\s\t]*[=+\-@]/.test(text) ? `'${text}` : text;
+}
+
 document.getElementById('btnExportExcel').addEventListener('click', () => {
   const startDate = document.getElementById('reportStartDate').value;
   const endDate = document.getElementById('reportEndDate').value;
@@ -470,16 +522,16 @@ document.getElementById('btnExportExcel').addEventListener('click', () => {
     const updatedAt = new Date(item.updated_at);
     return {
       No: index + 1,
-      'Tanggal Pengajuan': date.toLocaleDateString('id-ID'),
-      'Update Terakhir': Number.isNaN(updatedAt.getTime()) ? '-' : updatedAt.toLocaleString('id-ID'),
-      'No. Surat': item.no_dokumen || '-',
-      'Kebun / Unit': item.unit_kerja || '-',
-      'Kabag Tujuan': labelKabag(item.kabag_tujuan) || '-',
-      'Nama Permintaan Barang': item.judul_permintaan || '-',
-      Deskripsi: item.deskripsi_barang || '-',
-      'PIC Saat Ini': item.pic_saat_ini || '-',
-      'Status Terkini': item.status_saat_ini || '-',
-      Realisasi: getTahapKode(item) === 6 ? 'Sudah Selesai' : 'Belum Selesai'
+      'Tanggal Pengajuan': sanitizeExcelCell(date.toLocaleDateString('id-ID')),
+      'Update Terakhir': Number.isNaN(updatedAt.getTime()) ? '-' : sanitizeExcelCell(updatedAt.toLocaleString('id-ID')),
+      'No. Surat': sanitizeExcelCell(item.no_dokumen),
+      'Kebun / Unit': sanitizeExcelCell(item.unit_kerja),
+      'Kabag Tujuan': sanitizeExcelCell(labelKabag(item.kabag_tujuan)),
+      'Nama Permintaan Barang': sanitizeExcelCell(item.judul_permintaan),
+      Deskripsi: sanitizeExcelCell(item.deskripsi_barang),
+      'PIC Saat Ini': sanitizeExcelCell(item.pic_saat_ini),
+      'Status Terkini': sanitizeExcelCell(item.status_saat_ini),
+      Realisasi: sanitizeExcelCell(getTahapKode(item) === 6 ? 'Sudah Selesai' : 'Belum Selesai')
     };
   });
 
@@ -512,7 +564,7 @@ function renderTabelPermintaan(data) {
     return;
   }
 
-  tbody.innerHTML = '';
+  const fragment = document.createDocumentFragment();
   data.forEach((item) => {
     const selisihHari = hitungSelisihHari(item);
     let badgeSla = '';
@@ -558,8 +610,9 @@ function renderTabelPermintaan(data) {
       </td>
       <td>${tombolAksi}</td>
     `;
-    tbody.appendChild(tr);
+    fragment.appendChild(tr);
   });
+  tbody.replaceChildren(fragment);
 }
 
 function statusClass(tahap) {
@@ -814,7 +867,7 @@ document.getElementById('tabelBody').addEventListener('click', async (event) => 
         return;
       }
       const namaKabag = namaKabagDokumen(item);
-      window.prosesTahap(item.id, 3, `Diterima ${namaKabag} (Pembuatan KAK & Spek Teknis)`, namaKabag, namaKabag, `Pengajuan diterima untuk pembuatan KAK dan spek teknis (${namaKabag})`, false, {
+      prosesTahap(item.id, 3, `Diterima ${namaKabag} (Pembuatan KAK & Spek Teknis)`, namaKabag, namaKabag, `Pengajuan diterima untuk pembuatan KAK dan spek teknis (${namaKabag})`, false, {
         successMessage: `Pengajuan berhasil diterima ${namaKabag} dan masuk proses pembuatan KAK.`
       });
       break;
@@ -825,7 +878,7 @@ document.getElementById('tabelBody').addEventListener('click', async (event) => 
         return;
       }
       const namaKabag = namaKabagDokumen(item);
-      window.prosesTahap(item.id, 1, `Dikembalikan ${namaKabag}: `, item.unit_kerja || 'PIC Unit', namaKabag, `Pengajuan ditolak dan dikembalikan kepada unit oleh ${namaKabag}`, true, {
+      prosesTahap(item.id, 1, `Dikembalikan ${namaKabag}: `, item.unit_kerja || 'PIC Unit', namaKabag, `Pengajuan ditolak dan dikembalikan kepada unit oleh ${namaKabag}`, true, {
         requiredReason: true,
         maxReasonLength: 250,
         statusPrefix: `Dikembalikan ${namaKabag}: `,
@@ -839,7 +892,7 @@ document.getElementById('tabelBody').addEventListener('click', async (event) => 
         showToast('Dokumen ini bukan antrean divisi Kabag Anda.', 'error');
         return;
       }
-      window.updateProgres(item.id, 'kabag');
+      updateProgres(item.id, 'kabag');
       break;
     case 'complete-kak': {
       if (!bolehAksiKabag(item)) {
@@ -847,20 +900,20 @@ document.getElementById('tabelBody').addEventListener('click', async (event) => 
         return;
       }
       const namaKabag = namaKabagDokumen(item);
-      window.prosesTahap(item.id, 4, `KAK & Spek Teknis selesai (${namaKabag}), diteruskan ke Bagian HPS`, 'Bagian HPS', namaKabag, `KAK dan spek teknis telah selesai oleh ${namaKabag} dan diteruskan ke Bagian HPS`, false, {
+      prosesTahap(item.id, 4, `KAK & Spek Teknis selesai (${namaKabag}), diteruskan ke Bagian HPS`, 'Bagian HPS', namaKabag, `KAK dan spek teknis telah selesai oleh ${namaKabag} dan diteruskan ke Bagian HPS`, false, {
         successMessage: 'KAK berhasil diselesaikan dan diteruskan ke Tim HPS.'
       });
       break;
     }
     case 'update-hps':
-      window.updateProgres(item.id, 'hps');
+      updateProgres(item.id, 'hps');
       break;
     case 'forward-procurement':
       if (currentProfile?.role !== 'hps' || getTahapKode(item) !== 4) {
         showToast('Hanya Tim HPS yang dapat meneruskan dokumen pada tahap HPS.', 'error');
         return;
       }
-      window.prosesTahap(item.id, 5, 'Verifikasi harga HPS selesai, diteruskan ke Tim Pengadaan', 'Tim Pengadaan', 'Bagian HPS', 'Verifikasi harga HPS selesai dan dokumen diteruskan ke Tim Pengadaan', false, {
+      prosesTahap(item.id, 5, 'Verifikasi harga HPS selesai, diteruskan ke Tim Pengadaan', 'Tim Pengadaan', 'Bagian HPS', 'Verifikasi harga HPS selesai dan dokumen diteruskan ke Tim Pengadaan', false, {
         successMessage: 'Dokumen berhasil diteruskan ke Tim Pengadaan.'
       });
       break;
@@ -869,7 +922,7 @@ document.getElementById('tabelBody').addEventListener('click', async (event) => 
         showToast('Hanya Tim HPS yang dapat meminta revisi spesifikasi pada tahap HPS.', 'error');
         return;
       }
-      window.prosesTahap(item.id, 1, 'Dikembalikan HPS: ', item.unit_kerja || 'PIC Unit', 'Bagian HPS', 'Dokumen dikembalikan agar spesifikasi teknis diperbaiki', true, {
+      prosesTahap(item.id, 1, 'Dikembalikan HPS: ', item.unit_kerja || 'PIC Unit', 'Bagian HPS', 'Dokumen dikembalikan agar spesifikasi teknis diperbaiki', true, {
         requiredReason: true,
         maxReasonLength: 250,
         statusPrefix: 'Dikembalikan HPS: ',
@@ -878,14 +931,14 @@ document.getElementById('tabelBody').addEventListener('click', async (event) => 
       });
       break;
     case 'update-procurement':
-      window.updateProgres(item.id, 'pengadaan');
+      updateProgres(item.id, 'pengadaan');
       break;
     case 'complete':
       if (currentProfile?.role !== 'pengadaan' || getTahapKode(item) !== 5) {
         showToast('Hanya Tim Pengadaan yang dapat melakukan closing dokumen pada tahap pengadaan.', 'error');
         return;
       }
-      window.prosesTahap(item.id, 6, 'Selesai - Barang telah diterima di lokasi / PIC Unit', 'Selesai', currentProfile.nama_lengkap, 'Proses pengadaan selesai dan barang telah diterima oleh unit pengaju', false, {
+      prosesTahap(item.id, 6, 'Selesai - Barang telah diterima di lokasi / PIC Unit', 'Selesai', currentProfile.nama_lengkap, 'Proses pengadaan selesai dan barang telah diterima oleh unit pengaju', false, {
         confirmMessage: 'Konfirmasi closing: pastikan barang sudah diterima oleh unit sebelum menandai dokumen selesai.',
         successMessage: 'Pengadaan berhasil di-closing (Selesai).'
       });
@@ -913,13 +966,13 @@ document.getElementById('formPengajuan').addEventListener('submit', async (e) =>
 
   if (
     !noDok || noDok.length > 50
-    || !unitKerja || unitKerja.length > 100
+    || !isValidUnitKerja(unitKerja)
     || !isValidKabagTujuan(kabagTujuan)
     || !judul || judul.length > 150
     || !deskripsi || deskripsi.length > 1000
     || catatan.length > 500
   ) {
-    showToast('Periksa kembali isian. Pastikan Tujuan Kabag dipilih dan batas karakter sesuai (nomor 50, unit 100, nama barang 150, deskripsi 1.000, catatan 500).', 'error');
+    showToast('Periksa kembali isian. Pastikan Unit Kerja dan Tujuan Kabag valid serta batas karakter sesuai (nomor 50, nama barang 150, deskripsi 1.000, catatan 500).', 'error');
     return;
   }
 
@@ -948,39 +1001,45 @@ document.getElementById('formPengajuan').addEventListener('submit', async (e) =>
     ? permintaanData.find((item) => String(item.id) === revisionId)
     : null;
 
+  const resetSubmitButton = () => {
+    btn.textContent = isRevision
+      ? 'Simpan Perbaikan & Kirim Ulang ke Kabag Tujuan'
+      : 'Kirim ke Kabag Tujuan';
+    btn.disabled = false;
+  };
+
   if (isRevision && !revisionItem) {
     showToast('Data revisi tidak ditemukan. Muat ulang halaman dan coba lagi.', 'error');
-    btn.textContent = 'Simpan Perbaikan & Kirim Ulang ke Kabag Tujuan';
-    btn.disabled = false;
+    resetSubmitButton();
     return;
   }
 
-  if (!isRevision) {
-    const escapedNoDok = noDok.replace(/[\\%_]/g, '\\$&');
-    const { data: existingDocs, error: checkError } = await db
-      .from('permintaan_barang')
-      .select('id,no_dokumen')
-      .ilike('no_dokumen', escapedNoDok)
-      .limit(10);
+  const escapedNoDok = noDok.replace(/[\\%_]/g, '\\$&');
+  let checkQuery = db
+    .from('permintaan_barang')
+    .select('id,no_dokumen')
+    .ilike('no_dokumen', escapedNoDok);
+  if (isRevision) {
+    checkQuery = checkQuery.neq('id', revisionId);
+  }
+  const { data: existingDocs, error: checkError } = await checkQuery.limit(10);
 
-    if (checkError) {
-      console.error('Gagal memeriksa duplikasi nomor dokumen:', checkError);
-      showToast('Gagal memeriksa ketersediaan nomor dokumen. Silakan coba lagi.', 'error');
-      btn.textContent = 'Kirim ke Kabag Tujuan';
-      btn.disabled = false;
-      return;
-    }
+  if (checkError) {
+    console.error('Gagal memeriksa duplikasi nomor dokumen:', checkError);
+    showToast('Gagal memeriksa ketersediaan nomor dokumen. Silakan coba lagi.', 'error');
+    resetSubmitButton();
+    return;
+  }
 
-    const isDuplicate = (existingDocs || []).some(
-      (row) => String(row.no_dokumen || '').trim().toLocaleLowerCase('id') === noDok.toLocaleLowerCase('id')
-    );
+  const isDuplicate = (existingDocs || []).some(
+    (row) => (!isRevision || String(row.id) !== String(revisionId))
+      && String(row.no_dokumen || '').trim().toLocaleLowerCase('id') === noDok.toLocaleLowerCase('id')
+  );
 
-    if (isDuplicate) {
-      showToast(`Nomor dokumen "${noDok}" sudah pernah dipakai. Gunakan nomor dokumen lain.`, 'error');
-      btn.textContent = 'Kirim ke Kabag Tujuan';
-      btn.disabled = false;
-      return;
-    }
+  if (isDuplicate) {
+    showToast(`Nomor dokumen "${noDok}" sudah pernah dipakai. Gunakan nomor dokumen lain.`, 'error');
+    resetSubmitButton();
+    return;
   }
 
   let fileUrl = isRevision ? (revisionItem.file_kak_url || null) : null;
@@ -1126,7 +1185,7 @@ document.getElementById('formPengajuan').addEventListener('submit', async (e) =>
 });
 
 // 5. Fungsi Update Tahap Umum
-window.prosesTahap = async function(id, tahapBaru, statusBaru, picBaru, tahapNamaLog, keteranganLog, isRevisi, reasonOptions = {}) {
+async function prosesTahap(id, tahapBaru, statusBaru, picBaru, tahapNamaLog, keteranganLog, isRevisi, reasonOptions = {}) {
   const item = permintaanData.find((row) => String(row.id) === String(id));
   if (!item) {
     showToast('Data permintaan tidak ditemukan. Muat ulang halaman dan coba lagi.', 'error');
@@ -1233,10 +1292,10 @@ window.prosesTahap = async function(id, tahapBaru, statusBaru, picBaru, tahapNam
   } finally {
     processingPermintaan.delete(lockKey);
   }
-};
+}
 
 // 6. Catatan progres berulang untuk Kabag, HPS, dan Tim Pengadaan.
-window.updateProgres = async function(id, tim) {
+async function updateProgres(id, tim) {
   const lockKey = String(id);
   if (processingPermintaan.has(lockKey)) return;
   processingPermintaan.add(lockKey);
@@ -1332,7 +1391,7 @@ window.updateProgres = async function(id, tim) {
   } finally {
     processingPermintaan.delete(lockKey);
   }
-};
+}
 
 // 7. Logout
 document.getElementById('btnLogout').addEventListener('click', async () => {
@@ -1346,3 +1405,4 @@ document.getElementById('btnLogout').addEventListener('click', async () => {
 });
 
 initDashboard();
+})();

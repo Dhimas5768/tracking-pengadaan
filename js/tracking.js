@@ -1,3 +1,4 @@
+(() => {
 const formTracking = document.getElementById('formTracking');
 const inputNoDok = document.getElementById('inputNoDok');
 const hasilTracking = document.getElementById('hasilTracking');
@@ -191,6 +192,19 @@ async function muatAlasanPenolakan(dokumen) {
 }
 
 async function muatDashboardUmum() {
+  if (!db) {
+    publicDocumentsBody.replaceChildren();
+    const row = document.createElement('tr');
+    const cell = document.createElement('td');
+    cell.colSpan = 5;
+    cell.className = 'table-error';
+    cell.textContent = 'Layanan sistem tidak dapat dimuat. Periksa koneksi internet lalu muat ulang halaman.';
+    row.appendChild(cell);
+    publicDocumentsBody.appendChild(row);
+    publicDocumentCount.textContent = 'Data tidak tersedia';
+    return;
+  }
+
   const pageSize = 500;
   const semuaDokumen = [];
   let start = 0;
@@ -299,7 +313,13 @@ function isiFilterUnitKerja() {
   if (matchingUnit) filterPublicUnit.value = matchingUnit;
 }
 
+let searchDebounceTimer = null;
+
 function renderDashboardUmum() {
+  if (searchDebounceTimer !== null) {
+    window.clearTimeout(searchDebounceTimer);
+    searchDebounceTimer = null;
+  }
   hasilTracking.style.display = 'none';
   processGuide.style.display = 'block';
   pesanError.style.display = 'none';
@@ -335,6 +355,7 @@ function renderDashboardUmum() {
     return;
   }
 
+  const fragment = document.createDocumentFragment();
   filteredDocuments.forEach((doc) => {
     const tahapKode = getTahapKode(doc);
     const row = document.createElement('tr');
@@ -395,8 +416,9 @@ function renderDashboardUmum() {
     detailButton.textContent = 'Lihat Detail';
     actionCell.appendChild(detailButton);
     row.appendChild(actionCell);
-    publicDocumentsBody.appendChild(row);
+    fragment.appendChild(row);
   });
+  publicDocumentsBody.replaceChildren(fragment);
 }
 
 formTracking.addEventListener('submit', (event) => {
@@ -404,7 +426,13 @@ formTracking.addEventListener('submit', (event) => {
   renderDashboardUmum();
 });
 
-inputNoDok.addEventListener('input', renderDashboardUmum);
+inputNoDok.addEventListener('input', () => {
+  if (searchDebounceTimer !== null) window.clearTimeout(searchDebounceTimer);
+  searchDebounceTimer = window.setTimeout(() => {
+    searchDebounceTimer = null;
+    renderDashboardUmum();
+  }, 180);
+});
 filterPublicUnit.addEventListener('change', renderDashboardUmum);
 
 publicDocumentsBody.addEventListener('click', async (event) => {
@@ -532,3 +560,4 @@ async function tampilkanDetail(doc) {
 }
 
 muatDashboardUmum();
+})();
