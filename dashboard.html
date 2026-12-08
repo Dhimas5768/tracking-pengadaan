@@ -41,8 +41,55 @@
           </div>
           <div class="form-group">
             <label for="unitKerja">Unit Kerja / PIC Pengaju</label>
-            <input type="text" id="unitKerja" placeholder="Contoh: PKS CP1 / Kebun / Pabrik" required>
+            <select id="unitKerja" required>
+              <option value="">Pilih Kebun / Unit</option>
+              <option value="Kebun Ledo 1">Kebun Ledo 1</option>
+              <option value="Kebun Ledo 2">Kebun Ledo 2</option>
+              <option value="Kebun Ledo 3">Kebun Ledo 3</option>
+              <option value="Kebun CP 1">Kebun CP 1</option>
+              <option value="Kebun CP 2">Kebun CP 2</option>
+              <option value="Kebun CP 3">Kebun CP 3</option>
+              <option value="Kebun Wirata 1">Kebun Wirata 1</option>
+              <option value="Kebun Wirata 2">Kebun Wirata 2</option>
+              <option value="Kebun Wirata 3">Kebun Wirata 3</option>
+              <option value="Kebun Wirata">Kebun Wirata</option>
+              <option value="Kebun WHS 1">Kebun WHS 1</option>
+              <option value="Kebun WHS 2">Kebun WHS 2</option>
+              <option value="Kebun WHS 3">Kebun WHS 3</option>
+              <option value="Kebun LPA">Kebun LPA</option>
+              <option value="Kebun BJI">Kebun BJI</option>
+              <option value="Kebun Aset">Kebun Aset</option>
+              <option value="Kebun Workshop">Kebun Workshop</option>
+              <option value="Kebun Central">Kebun Central</option>
+              <option value="Kebun KMP">Kebun KMP</option>
+              <option value="PKS CP 1">PKS CP 1</option>
+              <option value="PKS CP 2">PKS CP 2</option>
+              <option value="PKS CP 3">PKS CP 3</option>
+              <option value="PKS Darmek">PKS Darmek</option>
+              <option value="PKS WHS">PKS WHS</option>
+              <option value="PKS Ledo">PKS Ledo</option>
+              <option value="PKS Wirata">PKS Wirata</option>
+              <option value="CRO Pontianak">CRO Pontianak</option>
+              <option value="Gudang Interport">Gudang Interport</option>
+              <option value="Dermaga Kartiasa">Dermaga Kartiasa</option>
+              <option value="KBL">KBL</option>
+            </select>
           </div>
+        </div>
+
+        <div class="form-group">
+          <label for="kabagTujuan">Tujuan Kabag</label>
+          <select id="kabagTujuan" required>
+            <option value="">Pilih Tujuan Kabag</option>
+            <option value="kabag_tanaman">Kabag Tanaman</option>
+            <option value="kabag_traksi">Kabag Traksi</option>
+            <option value="kabag_sdm">Kabag SDM</option>
+            <option value="kabag_central">Kabag Central</option>
+            <option value="kabag_pabrik">Kabag Region Pabrik</option>
+            <option value="kabag_distrik">Kabag Distrik</option>
+            <option value="kabag_teknik">Kabag Teknik</option>
+            <option value="kabag_mekanisasi">Kabag Mekanisasi</option>
+          </select>
         </div>
 
         <div class="form-group">
@@ -62,11 +109,11 @@
           </div>
           <div class="form-group">
             <label for="catatanAwal">Catatan PIC (Opsional)</label>
-            <input type="text" id="catatanAwal" placeholder="Contoh: Spesifikasi teknis sudah dilengkapi PIC PKS CP1">
+            <input type="text" id="catatanAwal" placeholder="Contoh: Spesifikasi teknis sudah dilengkapi PIC Kebun CP 1">
           </div>
         </div>
 
-        <button type="submit" id="btnKirimPengajuan" class="btn-login">Kirim ke Kabag Tanaman</button>
+        <button type="submit" id="btnKirimPengajuan" class="btn-login">Kirim ke Kabag Tujuan</button>
       </form>
     </section>
 
@@ -113,6 +160,36 @@
             <label class="visually-hidden" for="filterUnitKerja">Filter kebun atau unit kerja</label>
             <select id="filterUnitKerja" class="table-unit-filter">
               <option value="">Semua Kebun / Unit</option>
+              <option value="Kebun Ledo 1">Kebun Ledo 1</option>
+              <option value="Kebun Ledo 2">Kebun Ledo 2</option>
+              <option value="Kebun Ledo 3">Kebun Ledo 3</option>
+              <option value="Kebun CP 1">Kebun CP 1</option>
+              <option value="Kebun CP 2">Kebun CP 2</option>
+              <option value="Kebun CP 3">Kebun CP 3</option>
+              <option value="Kebun Wirata 1">Kebun Wirata 1</option>
+              <option value="Kebun Wirata 2">Kebun Wirata 2</option>
+              <option value="Kebun Wirata 3">Kebun Wirata 3</option>
+              <option value="Kebun Wirata">Kebun Wirata</option>
+              <option value="Kebun WHS 1">Kebun WHS 1</option>
+              <option value="Kebun WHS 2">Kebun WHS 2</option>
+              <option value="Kebun WHS 3">Kebun WHS 3</option>
+              <option value="Kebun LPA">Kebun LPA</option>
+              <option value="Kebun BJI">Kebun BJI</option>
+              <option value="Kebun Aset">Kebun Aset</option>
+              <option value="Kebun Workshop">Kebun Workshop</option>
+              <option value="Kebun Central">Kebun Central</option>
+              <option value="Kebun KMP">Kebun KMP</option>
+              <option value="PKS CP 1">PKS CP 1</option>
+              <option value="PKS CP 2">PKS CP 2</option>
+              <option value="PKS CP 3">PKS CP 3</option>
+              <option value="PKS Darmek">PKS Darmek</option>
+              <option value="PKS WHS">PKS WHS</option>
+              <option value="PKS Ledo">PKS Ledo</option>
+              <option value="PKS Wirata">PKS Wirata</option>
+              <option value="CRO Pontianak">CRO Pontianak</option>
+              <option value="Gudang Interport">Gudang Interport</option>
+              <option value="Dermaga Kartiasa">Dermaga Kartiasa</option>
+              <option value="KBL">KBL</option>
             </select>
           </div>
           <div class="report-toolbar" aria-label="Export laporan">
@@ -142,6 +219,30 @@
     </section>
 
   </main>
+
+  <div id="historyModal" class="modal-overlay" hidden role="dialog" aria-modal="true" aria-labelledby="historyModalTitle">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div class="modal-title-group">
+          <div class="doc-no">
+            <span class="doc-meta-pill">No. Dokumen: <strong id="historyModalNoDok">-</strong></span>
+            <span class="doc-meta-pill">Unit: <strong id="historyModalUnit">-</strong></span>
+            <span class="doc-meta-pill">Kabag Tujuan: <strong id="historyModalKabag">-</strong></span>
+          </div>
+          <h2 id="historyModalTitle" class="modal-title">Riwayat Perjalanan Dokumen</h2>
+          <p id="historyModalStatus" class="modal-subtitle"></p>
+        </div>
+        <button type="button" id="btnCloseHistoryModal" class="modal-close" aria-label="Tutup riwayat dokumen">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p id="historyModalFeedback" class="table-muted" hidden></p>
+        <ul id="historyModalList" class="timeline"></ul>
+      </div>
+      <div class="modal-footer">
+        <button type="button" id="btnCloseHistoryFooter" class="btn-sm btn-history">Tutup</button>
+      </div>
+    </div>
+  </div>
 
   <div id="toastContainer" class="toast-container" role="status" aria-live="polite" aria-atomic="false"></div>
 

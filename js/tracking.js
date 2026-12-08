@@ -23,6 +23,7 @@ const legacyStageByStatus = new Map([
 
 let publicDocuments = [];
 const rejectionReasonById = new Map();
+const hpsStartTimeById = new Map();
 
 function getTahapKode(doc) {
   return legacyStageByStatus.get(doc.status_saat_ini) ?? Number(doc.tahap_kode);
@@ -47,8 +48,8 @@ function buatCell(teks, className = '') {
   return cell;
 }
 
-function statusClass(tahapKode, isRevisi) {
-  if (tahapKode === 1 && isRevisi) return 'tag-revisi';
+function statusClass(tahapKode) {
+  if (tahapKode === 1) return 'tag-revisi';
   return {
     2: 'tag-status-kabag',
     3: 'tag-status-kabag',
@@ -58,8 +59,23 @@ function statusClass(tahapKode, isRevisi) {
   }[tahapKode] || '';
 }
 
+const KABAG_LABEL_BY_TUJUAN = {
+  kabag_tanaman: 'Kabag Tanaman',
+  kabag_traksi: 'Kabag Traksi',
+  kabag_sdm: 'Kabag SDM',
+  kabag_central: 'Kabag Central',
+  kabag_pabrik: 'Kabag Region Pabrik',
+  kabag_distrik: 'Kabag Distrik',
+  kabag_teknik: 'Kabag Teknik',
+  kabag_mekanisasi: 'Kabag Mekanisasi'
+};
+
+function labelKabag(kode) {
+  return KABAG_LABEL_BY_TUJUAN[kode] || '';
+}
+
 function alasanDariStatus(doc) {
-  const match = String(doc.status_saat_ini || '').match(/^Dikembalikan\s+(?:Kabag|HPS)\s*:\s*(.*)$/i);
+  const match = String(doc.status_saat_ini || '').match(/^Dikembalikan\s+(?:Kabag(?:\s+[^:]+)?|HPS)\s*:\s*(.*)$/i);
   return match?.[1]?.trim() || '';
 }
 
@@ -67,11 +83,76 @@ function alasanPenolakan(doc) {
   return alasanDariStatus(doc) || rejectionReasonById.get(String(doc.id)) || '';
 }
 
+function ekstrakWaktuMasukHps(logs) {
+  if (!Array.isArray(logs) || logs.length === 0) return null;
+  const sorted = [...logs].sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
+
+  let startIndex = 0;
+  for (let i = sorted.length - 1; i >= 0; i--) {
+    const tahapNama = String(sorted[i].tahap_nama || '');
+    const ket = String(sorted[i].keterangan || '');
+    if (
+      /^PIC Unit\b/i.test(tahapNama)
+      || /^(?:Pengajuan ditolak dan dikembalikan|Dokumen dikembalikan agar spesifikasi|Pengajuan diterima untuk pembuatan KAK)/i.test(ket)
+    ) {
+      startIndex = i + 1;
+      break;
+    }
+  }
+
+  const currentCycleLogs = sorted.slice(startIndex);
+  const entryLog = currentCycleLogs.find((log) =>
+    /(?:diteruskan|dikirim(?: ulang)?) ke (?:bagian |tim )?hps|disetujui kabag.*hps/i.test(String(log.keterangan || ''))
+  );
+  if (entryLog?.created_at) return entryLog.created_at;
+
+  const firstHpsLog = currentCycleLogs.find((log) =>
+    /\bhps\b/i.test(String(log.tahap_nama || ''))
+  );
+  return firstHpsLog?.created_at || null;
+}
+
+async function muatWaktuMasukHps(dokumen) {
+  hpsStartTimeById.clear();
+  const hpsIds = dokumen
+    .filter((doc) => getTahapKode(doc) === 4)
+    .map((doc) => doc.id);
+
+  if (hpsIds.length === 0) return;
+
+  const logsByPermintaan = new Map();
+  for (let start = 0; start < hpsIds.length; start += 100) {
+    const batch = hpsIds.slice(start, start + 100);
+    const { data, error } = await db
+      .from('tracking_logs')
+      .select('permintaan_id,created_at,tahap_nama,keterangan')
+      .in('permintaan_id', batch)
+      .order('created_at', { ascending: true });
+
+    if (error) {
+      console.error('Gagal memuat waktu masuk HPS untuk dashboard umum:', error);
+      continue;
+    }
+
+    (data || []).forEach((log) => {
+      const id = String(log.permintaan_id);
+      if (!logsByPermintaan.has(id)) logsByPermintaan.set(id, []);
+      logsByPermintaan.get(id).push(log);
+    });
+  }
+
+  logsByPermintaan.forEach((logs, id) => {
+    const waktuMasuk = ekstrakWaktuMasukHps(logs);
+    if (waktuMasuk) hpsStartTimeById.set(id, waktuMasuk);
+  });
+}
+
 function buatBadgeSla(doc) {
   const tahapKode = getTahapKode(doc);
   if (tahapKode !== 4) return null;
 
-  const selisihHari = Math.floor((Date.now() - new Date(doc.updated_at).getTime()) / (1000 * 60 * 60 * 24));
+  const waktuAcuan = hpsStartTimeById.get(String(doc.id)) || doc.updated_at;
+  const selisihHari = Math.floor((Date.now() - new Date(waktuAcuan).getTime()) / (1000 * 60 * 60 * 24));
   if (!Number.isFinite(selisihHari)) return null;
 
   const badge = document.createElement('span');
@@ -117,7 +198,7 @@ async function muatDashboardUmum() {
   while (true) {
     const { data, error } = await db
       .from('permintaan_barang')
-      .select('id,no_dokumen,judul_permintaan,unit_kerja,deskripsi_barang,status_saat_ini,pic_saat_ini,tahap_kode,updated_at,is_revisi')
+      .select('id,no_dokumen,judul_permintaan,unit_kerja,kabag_tujuan,deskripsi_barang,status_saat_ini,pic_saat_ini,tahap_kode,updated_at,is_revisi')
       .order('updated_at', { ascending: false })
       .order('id', { ascending: false })
       .range(start, start + pageSize - 1);
@@ -153,21 +234,65 @@ async function muatDashboardUmum() {
 
   publicDocuments = Array.from(latestByDocument.values());
   isiFilterUnitKerja();
-  await muatAlasanPenolakan(publicDocuments);
+  await Promise.all([
+    muatAlasanPenolakan(publicDocuments),
+    muatWaktuMasukHps(publicDocuments)
+  ]);
   renderDashboardUmum();
 }
+
+const DAFTAR_KEBUN_UNIT = [
+  'Kebun Ledo 1',
+  'Kebun Ledo 2',
+  'Kebun Ledo 3',
+  'Kebun CP 1',
+  'Kebun CP 2',
+  'Kebun CP 3',
+  'Kebun Wirata 1',
+  'Kebun Wirata 2',
+  'Kebun Wirata 3',
+  'Kebun Wirata',
+  'Kebun WHS 1',
+  'Kebun WHS 2',
+  'Kebun WHS 3',
+  'Kebun LPA',
+  'Kebun BJI',
+  'Kebun Aset',
+  'Kebun Workshop',
+  'Kebun Central',
+  'Kebun KMP',
+  'PKS CP 1',
+  'PKS CP 2',
+  'PKS CP 3',
+  'PKS Darmek',
+  'PKS WHS',
+  'PKS Ledo',
+  'PKS Wirata',
+  'CRO Pontianak',
+  'Gudang Interport',
+  'Dermaga Kartiasa',
+  'KBL'
+];
 
 function isiFilterUnitKerja() {
   const selectedUnit = filterPublicUnit.value;
   const unitsByKey = new Map();
+  DAFTAR_KEBUN_UNIT.forEach((unit) => {
+    unitsByKey.set(unit.toLocaleLowerCase('id'), unit);
+  });
+
+  const extraUnits = [];
   publicDocuments.forEach((doc) => {
     const unit = String(doc.unit_kerja || '').trim();
     const key = unit.toLocaleLowerCase('id');
-    if (unit && !unitsByKey.has(key)) unitsByKey.set(key, unit);
+    if (unit && !unitsByKey.has(key)) {
+      unitsByKey.set(key, unit);
+      extraUnits.push(unit);
+    }
   });
-  const units = Array.from(unitsByKey.values())
-    .sort((a, b) => a.localeCompare(b, 'id', { sensitivity: 'base' }));
+  extraUnits.sort((a, b) => a.localeCompare(b, 'id', { sensitivity: 'base' }));
 
+  const units = [...DAFTAR_KEBUN_UNIT, ...extraUnits];
   filterPublicUnit.replaceChildren(new Option('Semua Kebun / Unit', ''));
   units.forEach((unit) => filterPublicUnit.add(new Option(unit, unit)));
   const matchingUnit = units.find((unit) => unit.toLocaleLowerCase('id') === selectedUnit.toLocaleLowerCase('id'));
@@ -189,7 +314,8 @@ function renderDashboardUmum() {
   const filteredDocuments = publicDocuments.filter((doc) => [
     doc.no_dokumen,
     doc.judul_permintaan,
-    doc.unit_kerja
+    doc.unit_kerja,
+    labelKabag(doc.kabag_tujuan)
   ].some((value) => String(value || '').toLocaleLowerCase('id').includes(keyword))
     && (!unitFilter || String(doc.unit_kerja || '').toLocaleLowerCase('id') === unitFilter.toLocaleLowerCase('id')));
 
@@ -217,11 +343,23 @@ function renderDashboardUmum() {
 
     row.appendChild(buatCell(doc.no_dokumen || '-', 'public-doc-number'));
     row.appendChild(buatCell(doc.judul_permintaan || '-'));
-    row.appendChild(buatCell(doc.unit_kerja || '-'));
+
+    const unitCell = document.createElement('td');
+    const unitText = document.createElement('span');
+    unitText.textContent = doc.unit_kerja || '-';
+    unitCell.appendChild(unitText);
+    const namaKabag = labelKabag(doc.kabag_tujuan);
+    if (namaKabag) {
+      const tujuanSpan = document.createElement('span');
+      tujuanSpan.className = 'public-current-pic';
+      tujuanSpan.textContent = `Tujuan: ${namaKabag}`;
+      unitCell.appendChild(tujuanSpan);
+    }
+    row.appendChild(unitCell);
 
     const statusCell = document.createElement('td');
     const statusBadge = document.createElement('span');
-    statusBadge.className = `tag-status public-current-update ${statusClass(tahapKode, doc.is_revisi)}`;
+    statusBadge.className = `tag-status public-current-update ${statusClass(tahapKode)}`;
     statusBadge.textContent = doc.status_saat_ini || 'Status belum tersedia';
     const updateLabel = document.createElement('span');
     updateLabel.className = 'public-update-label';
@@ -296,9 +434,11 @@ async function tampilkanDetail(doc) {
     return;
   }
 
+  const namaKabagDetail = labelKabag(doc.kabag_tujuan);
   pesanError.style.display = 'none';
   document.getElementById('outNoDok').textContent = doc.no_dokumen || '-';
   document.getElementById('outUnit').textContent = doc.unit_kerja || 'Unit Kerja';
+  document.getElementById('outKabagTujuan').textContent = namaKabagDetail || '-';
   document.getElementById('outJudul').textContent = doc.judul_permintaan || '-';
   document.getElementById('outDeskripsi').textContent = doc.deskripsi_barang
     ? `Deskripsi: ${doc.deskripsi_barang}`
@@ -316,7 +456,10 @@ async function tampilkanDetail(doc) {
 
   const tahapKode = getTahapKode(doc);
   const stuckBadge = document.getElementById('outStuck');
-  const selisihHari = Math.floor((Date.now() - new Date(doc.updated_at).getTime()) / (1000 * 60 * 60 * 24));
+  const waktuMasukHps = tahapKode === 4
+    ? (ekstrakWaktuMasukHps(logs) || hpsStartTimeById.get(String(doc.id)) || doc.updated_at)
+    : doc.updated_at;
+  const selisihHari = Math.floor((Date.now() - new Date(waktuMasukHps).getTime()) / (1000 * 60 * 60 * 24));
 
   if (tahapKode === 4 && Number.isFinite(selisihHari)) {
     if (selisihHari > 3) {
@@ -329,6 +472,11 @@ async function tampilkanDetail(doc) {
     stuckBadge.style.display = 'inline-flex';
   } else {
     stuckBadge.style.display = 'none';
+  }
+
+  const step2Label = document.querySelector('#step-2 .step-label');
+  if (step2Label) {
+    step2Label.textContent = namaKabagDetail ? `${namaKabagDetail} & KAK` : 'Kabag & KAK';
   }
 
   const currentStep = getStepperStage(tahapKode);
