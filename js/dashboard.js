@@ -53,8 +53,8 @@ async function kirimNotifikasiEmail(permintaanId, statusBaru, picBaru, catatan) 
     return false;
   }
 
-  const emailTujuan = docInfo?.profiles?.email;
-  if (!emailTujuan) return true;
+  const emailTujuan = String(docInfo?.profiles?.email || '').trim();
+  if (!emailTujuan || /@agrinas\.co\.id$/i.test(emailTujuan)) return true;
 
   try {
     await emailjs.send(EMAILJS_SERVICE_ID, EMAILJS_TEMPLATE_ID, {
@@ -856,11 +856,19 @@ document.getElementById('tabelBody').addEventListener('click', async (event) => 
       window.updateProgres(item.id, 'hps');
       break;
     case 'forward-procurement':
+      if (currentProfile?.role !== 'hps' || getTahapKode(item) !== 4) {
+        showToast('Hanya Tim HPS yang dapat meneruskan dokumen pada tahap HPS.', 'error');
+        return;
+      }
       window.prosesTahap(item.id, 5, 'Verifikasi harga HPS selesai, diteruskan ke Tim Pengadaan', 'Tim Pengadaan', 'Bagian HPS', 'Verifikasi harga HPS selesai dan dokumen diteruskan ke Tim Pengadaan', false, {
         successMessage: 'Dokumen berhasil diteruskan ke Tim Pengadaan.'
       });
       break;
     case 'revise-spec':
+      if (currentProfile?.role !== 'hps' || getTahapKode(item) !== 4) {
+        showToast('Hanya Tim HPS yang dapat meminta revisi spesifikasi pada tahap HPS.', 'error');
+        return;
+      }
       window.prosesTahap(item.id, 1, 'Dikembalikan HPS: ', item.unit_kerja || 'PIC Unit', 'Bagian HPS', 'Dokumen dikembalikan agar spesifikasi teknis diperbaiki', true, {
         requiredReason: true,
         maxReasonLength: 250,
@@ -873,6 +881,10 @@ document.getElementById('tabelBody').addEventListener('click', async (event) => 
       window.updateProgres(item.id, 'pengadaan');
       break;
     case 'complete':
+      if (currentProfile?.role !== 'pengadaan' || getTahapKode(item) !== 5) {
+        showToast('Hanya Tim Pengadaan yang dapat melakukan closing dokumen pada tahap pengadaan.', 'error');
+        return;
+      }
       window.prosesTahap(item.id, 6, 'Selesai - Barang telah diterima di lokasi / PIC Unit', 'Selesai', currentProfile.nama_lengkap, 'Proses pengadaan selesai dan barang telah diterima oleh unit pengaju', false, {
         confirmMessage: 'Konfirmasi closing: pastikan barang sudah diterima oleh unit sebelum menandai dokumen selesai.',
         successMessage: 'Pengadaan berhasil di-closing (Selesai).'
@@ -886,6 +898,10 @@ document.getElementById('tabelBody').addEventListener('click', async (event) => 
 // 4. Form Pengajuan Baru oleh USER / PIC Unit
 document.getElementById('formPengajuan').addEventListener('submit', async (e) => {
   e.preventDefault();
+  if (currentProfile?.role !== 'user') {
+    showToast('Hanya akun pemohon unit yang dapat mengirim pengajuan.', 'error');
+    return;
+  }
   const btn = document.getElementById('btnKirimPengajuan');
   const noDok = document.getElementById('noDokumen').value.trim();
   const unitKerja = document.getElementById('unitKerja').value.trim();
@@ -1111,9 +1127,36 @@ document.getElementById('formPengajuan').addEventListener('submit', async (e) =>
 
 // 5. Fungsi Update Tahap Umum
 window.prosesTahap = async function(id, tahapBaru, statusBaru, picBaru, tahapNamaLog, keteranganLog, isRevisi, reasonOptions = {}) {
-  if (tahapBaru === 6 && currentProfile?.role !== 'pengadaan') {
-    showToast('Hanya Tim Pengadaan yang dapat menandai barang telah diterima.', 'error');
+  const item = permintaanData.find((row) => String(row.id) === String(id));
+  if (!item) {
+    showToast('Data permintaan tidak ditemukan. Muat ulang halaman dan coba lagi.', 'error');
     return;
+  }
+
+  const tahapSaatIni = getTahapKode(item);
+  if (tahapBaru === 6 && (currentProfile?.role !== 'pengadaan' || tahapSaatIni !== 5)) {
+    showToast('Hanya Tim Pengadaan yang dapat menandai barang telah diterima pada tahap pengadaan.', 'error');
+    return;
+  }
+  if (tahapBaru === 5 && (currentProfile?.role !== 'hps' || tahapSaatIni !== 4)) {
+    showToast('Hanya Tim HPS yang dapat meneruskan dokumen ke Tim Pengadaan.', 'error');
+    return;
+  }
+  if (tahapBaru === 3 && (!bolehAksiKabag(item) || tahapSaatIni !== 2)) {
+    showToast('Anda tidak memiliki akses untuk menerima pengajuan ini.', 'error');
+    return;
+  }
+  if (tahapBaru === 4 && (!bolehAksiKabag(item) || tahapSaatIni !== 3)) {
+    showToast('Anda tidak memiliki akses untuk menyelesaikan KAK dokumen ini.', 'error');
+    return;
+  }
+  if (tahapBaru === 1) {
+    const bolehTolakKabag = [2, 3].includes(tahapSaatIni) && bolehAksiKabag(item);
+    const bolehTolakHps = tahapSaatIni === 4 && currentProfile?.role === 'hps';
+    if (!bolehTolakKabag && !bolehTolakHps) {
+      showToast('Anda tidak memiliki akses untuk mengembalikan dokumen ini.', 'error');
+      return;
+    }
   }
 
   const lockKey = String(id);
