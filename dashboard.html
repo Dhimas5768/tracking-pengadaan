@@ -30,14 +30,15 @@
       <form id="formPengajuan">
         <div id="revisionModeBanner" role="status" aria-live="polite" style="display: none; margin-bottom: 16px; padding: 12px 16px; border: 1px solid #a7f3d0; border-radius: 8px; background: #ecfdf5; color: #047857;">
           <strong>Mode Revisi</strong>
-          <p>Dokumen: <span id="revisionDocumentNumber"></span></p>
+          <p>Nomor PR: <span id="revisionDocumentNumber"></span></p>
           <p>Alasan penolakan: <span id="revisionReason"></span></p>
           <button type="button" id="btnCancelRevision" class="btn-sm btn-gray">Batal Revisi</button>
         </div>
-        <div class="form-grid">
+        <div class="form-grid form-grid-align-start">
           <div class="form-group">
-            <label for="noDokumen">Nomor Dokumen</label>
-            <input type="text" id="noDokumen" maxlength="50" placeholder="Contoh: DOC-003" required>
+            <label for="noDokumen">Nomor PR</label>
+            <input type="text" id="noDokumen" maxlength="50" placeholder="Contoh: 007/LL3/XII/2026" required>
+            <small id="prFormatHint" class="field-hint">Format wajib: NNN/KODE_UNIT/ROMAWI_BULAN/TAHUN (contoh: 007/LL3/XII/2026)</small>
           </div>
           <div class="form-group">
             <label for="unitKerja">Unit Kerja / PIC Pengaju</label>
@@ -102,15 +103,17 @@
           <textarea id="deskripsiBarang" rows="2" maxlength="1000" placeholder="Contoh: Baut baja M12 50 pcs, skrup 100 pcs untuk perawatan mesin pabrik…" required></textarea>
         </div>
 
-        <div class="form-grid">
-          <div class="form-group">
-            <label for="fileKak">Upload Spek Teknis (PDF/Gambar)</label>
-            <input type="file" id="fileKak" accept=".pdf,.jpg,.jpeg,.png">
+        <div class="form-group upload-slots-section">
+          <div class="upload-slots-header">
+            <span class="upload-slots-title">Upload Dokumen Lampiran Pengajuan <span class="label-required">(Minimal Slot 1 Wajib)</span></span>
+            <small class="field-hint">Format didukung: PDF, PNG, JPG, JPEG (batas ukuran mengikuti keterangan tiap slot).</small>
           </div>
-          <div class="form-group">
-            <label for="catatanAwal">Catatan PIC (Opsional)</label>
-            <input type="text" id="catatanAwal" maxlength="500" placeholder="Contoh: Spesifikasi teknis sudah dilengkapi PIC Kebun CP 1">
-          </div>
+          <div id="userAttachmentSlots" class="attachment-slots-grid"></div>
+        </div>
+
+        <div class="form-group">
+          <label for="catatanAwal">Catatan PIC (Opsional)</label>
+          <input type="text" id="catatanAwal" maxlength="500" placeholder="Contoh: Dokumen PR dan lampiran pendukung sudah dilengkapi PIC Kebun CP 1">
         </div>
 
         <button type="submit" id="btnKirimPengajuan" class="btn-login">Kirim ke Kabag Tujuan</button>
@@ -141,21 +144,21 @@
       <div class="table-heading">
         <h3 id="judulTabel">Daftar Permintaan Barang</h3>
         <div class="quick-filters" role="group" aria-label="Filter cepat permintaan">
-          <button type="button" id="filterAllDocs" class="quick-filter is-active" aria-pressed="true">Semua Dokumen</button>
+          <button type="button" id="filterAllDocs" class="quick-filter is-active" aria-pressed="true">Semua Pengajuan</button>
           <button type="button" id="filterMyActions" class="quick-filter" aria-pressed="false">Perlu Aksi Saya</button>
         </div>
         <div class="table-toolbar">
           <div class="table-filters">
             <label class="visually-hidden" for="searchPermintaan">Cari permintaan</label>
-            <input type="search" id="searchPermintaan" class="table-search" placeholder="Cari dokumen, unit, atau barang">
+            <input type="search" id="searchPermintaan" class="table-search" placeholder="Cari Nomor PR, No. PO, unit, atau barang">
             <label class="visually-hidden" for="filterStatus">Filter status</label>
             <select id="filterStatus" class="table-status-filter">
               <option value="semua">Semua status</option>
-              <option value="revisi">Perlu Revisi</option>
-              <option value="kabag">Kabag & KAK</option>
+              <option value="revisi">Ditolak / Perlu Revisi</option>
+              <option value="kabag">Verifikasi Kabag</option>
               <option value="hps">Tim HPS (SLA 3 Hari)</option>
-              <option value="pembelian">Proses Pembelian</option>
-              <option value="selesai">Selesai</option>
+              <option value="pembelian">Tim Pengadaan</option>
+              <option value="selesai">Selesai (PO / Kontrak Terbit)</option>
             </select>
             <label class="visually-hidden" for="filterUnitKerja">Filter kebun atau unit kerja</label>
             <select id="filterUnitKerja" class="table-unit-filter">
@@ -205,8 +208,8 @@
         <table>
           <thead>
             <tr>
-              <th>No. Dok & Unit</th>
-              <th>Barang & Spek Teknis</th>
+              <th>Nomor PR & Unit</th>
+              <th>Barang & Ringkasan Arsip</th>
               <th>Status & Target SLA (3 Hari)</th>
               <th>Aksi</th>
             </tr>
@@ -221,26 +224,90 @@
   </main>
 
   <div id="historyModal" class="modal-overlay" hidden role="dialog" aria-modal="true" aria-labelledby="historyModalTitle">
-    <div class="modal-card">
+    <div class="modal-card modal-card-wide">
       <div class="modal-header">
         <div class="modal-title-group">
           <div class="doc-no">
-            <span class="doc-meta-pill">No. Dokumen: <strong id="historyModalNoDok">-</strong></span>
+            <span class="doc-meta-pill">Nomor PR: <strong id="historyModalNoDok">-</strong></span>
             <span class="doc-meta-pill">Unit: <strong id="historyModalUnit">-</strong></span>
             <span class="doc-meta-pill">Kabag Tujuan: <strong id="historyModalKabag">-</strong></span>
+            <span id="historyModalPoPill" class="doc-meta-pill doc-meta-pill-po" hidden>No. PO / Kontrak: <strong id="historyModalNomorPo">-</strong></span>
           </div>
-          <h2 id="historyModalTitle" class="modal-title">Riwayat Perjalanan Dokumen</h2>
-          <p id="historyModalStatus" class="modal-subtitle"></p>
+          <h2 id="historyModalTitle" class="modal-title">Report Informasi &amp; Arsip Pengadaan</h2>
+          <div class="modal-status-row">
+            <span id="historyModalStatusBadge" class="tag-status status-proses">-</span>
+            <span id="historyModalStatus" class="modal-subtitle"></span>
+          </div>
         </div>
-        <button type="button" id="btnCloseHistoryModal" class="modal-close" aria-label="Tutup riwayat dokumen">&times;</button>
+        <button type="button" id="btnCloseHistoryModal" class="modal-close" aria-label="Tutup report informasi dan arsip">&times;</button>
       </div>
       <div class="modal-body">
-        <p id="historyModalFeedback" class="table-muted" hidden></p>
-        <ul id="historyModalList" class="timeline"></ul>
+        <div id="historyModalSummary" class="report-summary-box">
+          <p id="historyModalDeskripsi" class="report-summary-text"></p>
+          <p id="historyModalPoInfo" class="report-summary-po" hidden></p>
+        </div>
+
+        <section class="archive-section" aria-labelledby="archiveSectionHeading">
+          <h3 id="archiveSectionHeading" class="modal-section-heading">Arsip Lampiran per Departemen</h3>
+          <div id="historyModalArchives" class="archive-grid"></div>
+        </section>
+
+        <section class="timeline-section" aria-labelledby="timelineSectionHeading">
+          <h3 id="timelineSectionHeading" class="modal-section-heading">Riwayat Perjalanan Pengadaan</h3>
+          <p id="historyModalFeedback" class="table-muted" hidden></p>
+          <ul id="historyModalList" class="timeline"></ul>
+        </section>
       </div>
       <div class="modal-footer">
         <button type="button" id="btnCloseHistoryFooter" class="btn-sm btn-history">Tutup</button>
       </div>
+    </div>
+  </div>
+
+  <div id="actionModal" class="modal-overlay" hidden role="dialog" aria-modal="true" aria-labelledby="actionModalTitle">
+    <div class="modal-card modal-card-action">
+      <div class="modal-header">
+        <div class="modal-title-group">
+          <div class="doc-no">
+            <span class="doc-meta-pill">Nomor PR: <strong id="actionModalNoPr">-</strong></span>
+            <span class="doc-meta-pill">Unit: <strong id="actionModalUnit">-</strong></span>
+          </div>
+          <h2 id="actionModalTitle" class="modal-title">Proses Tahapan</h2>
+          <p id="actionModalSubtitle" class="modal-subtitle"></p>
+        </div>
+        <button type="button" id="btnCloseActionModal" class="modal-close" aria-label="Tutup dialog aksi">&times;</button>
+      </div>
+      <form id="actionModalForm">
+        <div class="modal-body action-modal-body">
+          <div id="actionPoFields" class="action-po-grid" hidden>
+            <div class="form-group">
+              <label for="actionNomorPo">Nomor PO / Kontrak <span class="label-required">(Wajib)</span></label>
+              <input type="text" id="actionNomorPo" maxlength="100" placeholder="Contoh: PO-015/AGR/XII/2026">
+            </div>
+            <div class="form-group">
+              <label for="actionTanggalPo">Tanggal PO / Kontrak <span class="label-required">(Wajib)</span></label>
+              <input type="date" id="actionTanggalPo">
+            </div>
+          </div>
+
+          <div id="actionUploadGroup" class="form-group upload-slots-section" hidden>
+            <div class="upload-slots-header">
+              <span id="actionUploadLabel" class="upload-slots-title">Upload Bukti Lampiran</span>
+              <small id="actionUploadHint" class="field-hint">Format didukung: PDF, PNG, JPG, JPEG (batas ukuran mengikuti keterangan tiap slot).</small>
+            </div>
+            <div id="actionAttachmentSlots" class="attachment-slots-grid"></div>
+          </div>
+
+          <div class="form-group">
+            <label id="actionCatatanLabel" for="actionCatatanInput">Catatan</label>
+            <textarea id="actionCatatanInput" rows="2" maxlength="300" placeholder="Tulis catatan tahapan..."></textarea>
+          </div>
+        </div>
+        <div class="modal-footer modal-footer-actions">
+          <button type="button" id="btnCancelActionModal" class="btn-sm btn-history">Batal</button>
+          <button type="submit" id="btnConfirmActionModal" class="btn-sm btn-green">Simpan &amp; Lanjutkan</button>
+        </div>
+      </form>
     </div>
   </div>
 

@@ -20,9 +20,9 @@
       <h1>Dashboard Umum Monitoring</h1>
       <p>Pantau status, unit asal, dan posisi terkini setiap permintaan pengadaan barang.</p>
       <form id="formTracking" class="search-box">
-        <label for="inputNoDok" class="visually-hidden">Cari nomor surat, barang, atau unit</label>
-        <input type="search" id="inputNoDok" name="nomor_dokumen" maxlength="150" placeholder="Cari nomor surat, nama barang, atau lokasi / unit">
-        <button type="submit">Cari Dokumen</button>
+        <label for="inputNoDok" class="visually-hidden">Cari Nomor PR, barang, atau unit</label>
+        <input type="search" id="inputNoDok" name="nomor_dokumen" maxlength="150" placeholder="Cari Nomor PR, nama barang, atau lokasi / unit">
+        <button type="submit">Cari Nomor PR</button>
       </form>
     </section>
 
@@ -71,7 +71,7 @@
         <table id="publicDocumentsTable">
           <thead>
             <tr>
-              <th>No. Surat / Dokumen</th>
+              <th>Nomor PR</th>
               <th>Nama / Perihal Barang</th>
               <th>Lokasi / Unit Asal</th>
               <th>Status & Posisi Terkini</th>
@@ -88,10 +88,10 @@
     <section id="processGuide" class="process-guide" aria-labelledby="processGuideTitle">
       <h2 id="processGuideTitle">Alur pengajuan barang</h2>
       <ol class="process-guide-steps">
-        <li><span class="guide-number">1</span><span>Pengajuan Unit</span></li>
-        <li><span class="guide-number">2</span><span>Kabag & KAK</span></li>
+        <li><span class="guide-number">1</span><span>Pengajuan Unit (PR)</span></li>
+        <li><span class="guide-number">2</span><span>Verifikasi Kabag</span></li>
         <li><span class="guide-number">3</span><span>Tim HPS</span></li>
-        <li><span class="guide-number">4</span><span>Tim Pengadaan</span></li>
+        <li><span class="guide-number">4</span><span>Tim Pengadaan (PO / Kontrak)</span></li>
       </ol>
     </section>
 
@@ -103,13 +103,16 @@
       <div class="doc-header">
         <div class="doc-summary">
           <div class="doc-no">
-            <span class="doc-meta-pill">Nomor dokumen: <strong id="outNoDok">-</strong></span>
+            <span class="doc-meta-pill">Nomor PR: <strong id="outNoDok">-</strong></span>
             <span class="doc-meta-pill">Unit: <strong id="outUnit">-</strong></span>
             <span class="doc-meta-pill">Kabag Tujuan: <strong id="outKabagTujuan">-</strong></span>
+            <span id="outPoPill" class="doc-meta-pill doc-meta-pill-po" hidden>No. PO / Kontrak: <strong id="outNomorPo">-</strong></span>
           </div>
           <h2 id="outJudul" class="doc-title">-</h2>
           <div id="docInfo" class="doc-info">
             <p id="outDeskripsi" class="doc-description"></p>
+            <p id="outPoDetail" class="doc-description"></p>
+            <p id="outArchiveNotice" class="doc-archive-notice"></p>
             <p id="outRejectionReason" class="doc-description"></p>
           </div>
         </div>
@@ -123,11 +126,11 @@
       <div class="stepper">
         <div class="step" id="step-1">
           <div class="step-circle">1</div>
-          <div class="step-label">Pengajuan Unit</div>
+          <div class="step-label">Pengajuan Unit (PR)</div>
         </div>
         <div class="step" id="step-2">
           <div class="step-circle">2</div>
-          <div class="step-label">Kabag & KAK</div>
+          <div class="step-label">Verifikasi Kabag</div>
         </div>
         <div class="step" id="step-3">
           <div class="step-circle">3</div>
@@ -135,12 +138,12 @@
         </div>
         <div class="step" id="step-4">
           <div class="step-circle">4</div>
-          <div class="step-label">Tim Pengadaan</div>
+          <div class="step-label">Tim Pengadaan (PO / Kontrak)</div>
         </div>
       </div>
 
       <!-- Riwayat Timeline -->
-      <h3 class="timeline-title">Riwayat Perjalanan Dokumen</h3>
+      <h3 class="timeline-title">Riwayat Perjalanan Pengadaan</h3>
       <ul id="timelineList" class="timeline"></ul>
     </section>
   </main>

@@ -19,10 +19,12 @@ const legacyStageByStatus = new Map([
   ['Diproses HPS (Koordinasi 3 Vendor)', 4],
   ['Proses Pembelian Dimulai', 5],
   ['Proses Pembelian / Pencarian Barang', 5],
-  ['Selesai (Barang Diterima Unit)', 6]
+  ['Selesai (Barang Diterima Unit)', 6],
+  ['Selesai (PO / Kontrak Terbit)', 6]
 ]);
 
 let publicDocuments = [];
+let activeDetailRequestId = 0;
 const rejectionReasonById = new Map();
 const hpsStartTimeById = new Map();
 
@@ -49,15 +51,50 @@ function buatCell(teks, className = '') {
   return cell;
 }
 
+// Standarisasi 3 kategori warna status:
+// - status-selesai (Hijau): selesai / PO atau Kontrak terbit
+// - status-ditolak (Merah): ditolak / dikembalikan untuk revisi
+// - status-proses  (Kuning): seluruh status berjalan / menunggu verifikasi
 function statusClass(tahapKode) {
-  if (tahapKode === 1) return 'tag-revisi';
+  if (tahapKode === 1) return 'status-ditolak';
+  if (tahapKode === 6) return 'status-selesai';
+  return 'status-proses';
+}
+
+function formatTanggalSingkat(value) {
+  if (!value) return '';
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(String(value))
+    ? new Date(`${value}T00:00:00`)
+    : new Date(value);
+  if (Number.isNaN(date.getTime())) return String(value);
+  return date.toLocaleDateString('id-ID', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric'
+  });
+}
+
+// Tentukan indikator arsip tahapan berdasarkan progres tahapan tanpa mengambil kolom lampiran dari database
+function buatIndikatorArsipTahap(tahapKode, nomorPo) {
+  const stages = [];
+  if (tahapKode >= 1) stages.push('Unit');
+  if (tahapKode >= 4) stages.push('Kabag');
+  if (tahapKode >= 5) stages.push('HPS');
+  if (tahapKode >= 6 || Boolean(String(nomorPo || '').trim())) stages.push('Pengadaan');
   return {
-    2: 'tag-status-kabag',
-    3: 'tag-status-kabag',
-    4: 'tag-status-hps',
-    5: 'tag-status-pembelian',
-    6: 'tag-status-selesai'
-  }[tahapKode] || '';
+    hasAny: stages.length > 0,
+    stages
+  };
+}
+
+function logMemilikiArsipTahap(log) {
+  const tahapNama = String(log?.tahap_nama || '');
+  const ket = String(log?.keterangan || '');
+  if (/^PIC Unit\b/i.test(tahapNama)) return true;
+  if (/(?:diteruskan|dikirim(?: ulang)?) ke (?:bagian |tim )?hps|disetujui kabag.*hps/i.test(ket)) return true;
+  if (/diteruskan ke tim pengadaan/i.test(ket)) return true;
+  if (/po\s*\/\s*kontrak terbit/i.test(ket)) return true;
+  return false;
 }
 
 const KABAG_LABEL_BY_TUJUAN = {
@@ -76,7 +113,7 @@ function labelKabag(kode) {
 }
 
 function alasanDariStatus(doc) {
-  const match = String(doc.status_saat_ini || '').match(/^Dikembalikan\s+(?:Kabag(?:\s+[^:]+)?|HPS)\s*:\s*(.*)$/i);
+  const match = String(doc.status_saat_ini || '').match(/^Dikembalikan\s+(?:Kabag(?:\s+[^:]+)?|HPS)\s*:\s*([\s\S]*)$/i);
   return match?.[1]?.trim() || '';
 }
 
@@ -209,50 +246,81 @@ async function muatDashboardUmum() {
   const semuaDokumen = [];
   let start = 0;
 
-  while (true) {
-    const { data, error } = await db
-      .from('permintaan_barang')
-      .select('id,no_dokumen,judul_permintaan,unit_kerja,kabag_tujuan,deskripsi_barang,status_saat_ini,pic_saat_ini,tahap_kode,updated_at,is_revisi')
-      .order('updated_at', { ascending: false })
-      .order('id', { ascending: false })
-      .range(start, start + pageSize - 1);
+  try {
+    while (true) {
+      const { data, error } = await db
+        .from('permintaan_barang')
+        .select('id,no_dokumen,judul_permintaan,unit_kerja,kabag_tujuan,deskripsi_barang,status_saat_ini,pic_saat_ini,tahap_kode,updated_at,is_revisi,nomor_po,tanggal_po')
+        .order('updated_at', { ascending: false })
+        .order('id', { ascending: false })
+        .range(start, start + pageSize - 1);
 
-    if (error) {
-      console.error('Gagal memuat daftar dashboard umum:', error);
-      publicDocumentsBody.replaceChildren();
-      const row = document.createElement('tr');
-      const cell = document.createElement('td');
-      cell.colSpan = 5;
-      cell.className = 'table-error';
-      cell.textContent = 'Daftar permintaan gagal dimuat. Silakan coba lagi.';
-      row.appendChild(cell);
-      publicDocumentsBody.appendChild(row);
-      publicDocumentCount.textContent = 'Data tidak tersedia';
-      return;
+      if (error) {
+        console.error('Gagal memuat daftar dashboard umum:', error);
+        publicDocumentsBody.replaceChildren();
+        const row = document.createElement('tr');
+        const cell = document.createElement('td');
+        cell.colSpan = 5;
+        cell.className = 'table-error';
+        cell.textContent = 'Daftar permintaan gagal dimuat. Silakan coba lagi.';
+        row.appendChild(cell);
+        publicDocumentsBody.appendChild(row);
+        publicDocumentCount.textContent = 'Data tidak tersedia';
+        return;
+      }
+
+      const page = (data || []).map((rawDoc) => {
+        const tahapKode = legacyStageByStatus.get(rawDoc.status_saat_ini) ?? Number(rawDoc.tahap_kode);
+        return {
+          id: rawDoc.id,
+          no_dokumen: rawDoc.no_dokumen,
+          judul_permintaan: rawDoc.judul_permintaan,
+          unit_kerja: rawDoc.unit_kerja,
+          kabag_tujuan: rawDoc.kabag_tujuan,
+          deskripsi_barang: rawDoc.deskripsi_barang,
+          status_saat_ini: rawDoc.status_saat_ini,
+          pic_saat_ini: rawDoc.pic_saat_ini,
+          tahap_kode: rawDoc.tahap_kode,
+          updated_at: rawDoc.updated_at,
+          is_revisi: rawDoc.is_revisi,
+          nomor_po: rawDoc.nomor_po,
+          tanggal_po: rawDoc.tanggal_po,
+          arsipPublik: buatIndikatorArsipTahap(tahapKode, rawDoc.nomor_po)
+        };
+      });
+      semuaDokumen.push(...page);
+      if (page.length < pageSize) break;
+      start += pageSize;
     }
 
-    const page = data || [];
-    semuaDokumen.push(...page);
-    if (page.length < pageSize) break;
-    start += pageSize;
+    const latestByDocument = new Map();
+    semuaDokumen.forEach((doc) => {
+      const documentNumber = String(doc.no_dokumen || '').trim();
+      const key = documentNumber
+        ? documentNumber.toLocaleUpperCase('id')
+        : `id:${doc.id}`;
+      if (!latestByDocument.has(key)) latestByDocument.set(key, doc);
+    });
+
+    publicDocuments = Array.from(latestByDocument.values());
+    isiFilterUnitKerja();
+    await Promise.all([
+      muatAlasanPenolakan(publicDocuments),
+      muatWaktuMasukHps(publicDocuments)
+    ]);
+    renderDashboardUmum();
+  } catch (err) {
+    console.error('Terjadi gangguan jaringan saat memuat dashboard umum:', err);
+    publicDocumentsBody.replaceChildren();
+    const row = document.createElement('tr');
+    const cell = document.createElement('td');
+    cell.colSpan = 5;
+    cell.className = 'table-error';
+    cell.textContent = 'Gagal terhubung ke layanan data. Periksa koneksi internet lalu muat ulang halaman.';
+    row.appendChild(cell);
+    publicDocumentsBody.appendChild(row);
+    publicDocumentCount.textContent = 'Data tidak tersedia';
   }
-
-  const latestByDocument = new Map();
-  semuaDokumen.forEach((doc) => {
-    const documentNumber = String(doc.no_dokumen || '').trim();
-    const key = documentNumber
-      ? documentNumber.toLocaleUpperCase('id')
-      : `id:${doc.id}`;
-    if (!latestByDocument.has(key)) latestByDocument.set(key, doc);
-  });
-
-  publicDocuments = Array.from(latestByDocument.values());
-  isiFilterUnitKerja();
-  await Promise.all([
-    muatAlasanPenolakan(publicDocuments),
-    muatWaktuMasukHps(publicDocuments)
-  ]);
-  renderDashboardUmum();
 }
 
 const DAFTAR_KEBUN_UNIT = [
@@ -333,6 +401,7 @@ function renderDashboardUmum() {
 
   const filteredDocuments = publicDocuments.filter((doc) => [
     doc.no_dokumen,
+    doc.nomor_po,
     doc.judul_permintaan,
     doc.unit_kerja,
     labelKabag(doc.kabag_tujuan)
@@ -340,7 +409,7 @@ function renderDashboardUmum() {
     && (!unitFilter || String(doc.unit_kerja || '').toLocaleLowerCase('id') === unitFilter.toLocaleLowerCase('id')));
 
   publicDocumentsBody.replaceChildren();
-  publicDocumentCount.textContent = `${filteredDocuments.length} dari ${publicDocuments.length} dokumen`;
+  publicDocumentCount.textContent = `${filteredDocuments.length} dari ${publicDocuments.length} Nomor PR`;
 
   if (filteredDocuments.length === 0) {
     const row = document.createElement('tr');
@@ -348,7 +417,7 @@ function renderDashboardUmum() {
     cell.colSpan = 5;
     cell.className = 'table-empty';
     cell.textContent = publicDocuments.length
-      ? 'Tidak ada dokumen yang sesuai dengan pencarian.'
+      ? 'Tidak ada Nomor PR yang sesuai dengan pencarian.'
       : 'Belum ada permintaan barang.';
     row.appendChild(cell);
     publicDocumentsBody.appendChild(row);
@@ -362,8 +431,27 @@ function renderDashboardUmum() {
     row.className = 'public-doc-row';
     row.dataset.documentId = String(doc.id);
 
-    row.appendChild(buatCell(doc.no_dokumen || '-', 'public-doc-number'));
-    row.appendChild(buatCell(doc.judul_permintaan || '-'));
+    const prCell = buatCell(doc.no_dokumen || '-', 'public-doc-number');
+    if (doc.nomor_po) {
+      const poSpan = document.createElement('span');
+      poSpan.className = 'table-po-badge';
+      poSpan.textContent = `PO/Kontrak: ${doc.nomor_po}`;
+      prCell.appendChild(document.createElement('br'));
+      prCell.appendChild(poSpan);
+    }
+    row.appendChild(prCell);
+
+    const barangCell = document.createElement('td');
+    const judulSpan = document.createElement('span');
+    judulSpan.textContent = doc.judul_permintaan || '-';
+    barangCell.appendChild(judulSpan);
+    if (doc.arsipPublik?.hasAny) {
+      const arsipNote = document.createElement('span');
+      arsipNote.className = 'public-current-pic';
+      arsipNote.textContent = 'Dokumen: Terlampir / Terarsip (Akses Internal)';
+      barangCell.appendChild(arsipNote);
+    }
+    row.appendChild(barangCell);
 
     const unitCell = document.createElement('td');
     const unitText = document.createElement('span');
@@ -442,7 +530,7 @@ publicDocumentsBody.addEventListener('click', async (event) => {
 
   const doc = publicDocuments.find((item) => String(item.id) === row.dataset.documentId);
   if (!doc) {
-    tampilkanError('Dokumen tidak ditemukan. Muat ulang halaman dan coba lagi.');
+    tampilkanError('Nomor PR tidak ditemukan. Muat ulang halaman dan coba lagi.');
     return;
   }
 
@@ -450,39 +538,83 @@ publicDocumentsBody.addEventListener('click', async (event) => {
 });
 
 async function tampilkanDetail(doc) {
-  const { data: logs, error } = await db
-    .from('tracking_logs')
-    .select('created_at,tahap_nama,keterangan,catatan')
-    .eq('permintaan_id', doc.id)
-    .order('created_at', { ascending: false });
+  const requestId = ++activeDetailRequestId;
+  let logs = [];
 
-  if (error) {
-    console.error('Gagal memuat riwayat tracking:', error);
-    tampilkanError('Riwayat dokumen gagal dimuat. Silakan coba lagi.');
+  try {
+    const { data, error } = await db
+      .from('tracking_logs')
+      .select('created_at,tahap_nama,keterangan,catatan')
+      .eq('permintaan_id', doc.id)
+      .order('created_at', { ascending: false });
+
+    if (requestId !== activeDetailRequestId) return;
+
+    if (error) {
+      console.error('Gagal memuat riwayat tracking:', error);
+      tampilkanError('Riwayat pengajuan gagal dimuat. Silakan coba lagi.');
+      return;
+    }
+    logs = data || [];
+  } catch (err) {
+    if (requestId !== activeDetailRequestId) return;
+    console.error('Terjadi gangguan jaringan saat memuat riwayat tracking:', err);
+    tampilkanError('Gagal terhubung ke server. Periksa koneksi internet lalu coba lagi.');
     return;
   }
 
+  const tahapKode = getTahapKode(doc);
   const namaKabagDetail = labelKabag(doc.kabag_tujuan);
   pesanError.style.display = 'none';
   document.getElementById('outNoDok').textContent = doc.no_dokumen || '-';
   document.getElementById('outUnit').textContent = doc.unit_kerja || 'Unit Kerja';
   document.getElementById('outKabagTujuan').textContent = namaKabagDetail || '-';
   document.getElementById('outJudul').textContent = doc.judul_permintaan || '-';
-  document.getElementById('outDeskripsi').textContent = doc.deskripsi_barang
+
+  const nomorPoClean = String(doc.nomor_po || '').trim();
+  const outPoPill = document.getElementById('outPoPill');
+  const outNomorPo = document.getElementById('outNomorPo');
+  const outPoDetail = document.getElementById('outPoDetail');
+  if (nomorPoClean) {
+    const tglPo = doc.tanggal_po ? formatTanggalSingkat(doc.tanggal_po) : '';
+    if (outNomorPo) outNomorPo.textContent = tglPo ? `${nomorPoClean} (${tglPo})` : nomorPoClean;
+    if (outPoPill) outPoPill.hidden = false;
+    if (outPoDetail) {
+      outPoDetail.textContent = `Nomor PO / Kontrak Terbit: ${nomorPoClean}${tglPo ? ` · Tanggal PO: ${tglPo}` : ''}`;
+    }
+  } else {
+    if (outPoPill) outPoPill.hidden = true;
+    if (outPoDetail) outPoDetail.textContent = '';
+  }
+
+  const outDeskripsi = document.getElementById('outDeskripsi');
+  outDeskripsi.textContent = doc.deskripsi_barang
     ? `Deskripsi: ${doc.deskripsi_barang}`
     : '';
 
-  const reason = getTahapKode(doc) === 1 ? alasanPenolakan(doc) : '';
+  // Indikator teks sederhana arsip tanpa mengekspos URL, nama file, atau tombol unduh
+  const outArchiveNotice = document.getElementById('outArchiveNotice');
+  if (doc.arsipPublik?.hasAny) {
+    outArchiveNotice.textContent = `Arsip Dokumen (${doc.arsipPublik.stages.join(', ')}): Terlampir / Terarsip (Akses Internal)`;
+    outArchiveNotice.style.display = 'inline-block';
+  } else {
+    outArchiveNotice.textContent = '';
+    outArchiveNotice.style.display = 'none';
+  }
+
+  const reason = tahapKode === 1 ? alasanPenolakan(doc) : '';
   const outRejectionReason = document.getElementById('outRejectionReason');
   outRejectionReason.textContent = reason ? `Alasan penolakan: ${reason}` : '';
 
   const docInfo = document.getElementById('docInfo');
-  docInfo.style.display = doc.deskripsi_barang || reason ? 'grid' : 'none';
+  const hasDocInfo = Boolean(doc.deskripsi_barang || nomorPoClean || doc.arsipPublik?.hasAny || reason);
+  docInfo.style.display = hasDocInfo ? 'grid' : 'none';
 
-  document.getElementById('outPic').textContent =
+  const outPicEl = document.getElementById('outPic');
+  outPicEl.className = `badge-pic ${statusClass(tahapKode)}`;
+  outPicEl.textContent =
     `Status: ${doc.status_saat_ini || 'Belum tersedia'} · Posisi: ${doc.pic_saat_ini || 'Belum ditentukan'}`;
 
-  const tahapKode = getTahapKode(doc);
   const stuckBadge = document.getElementById('outStuck');
   const waktuMasukHps = tahapKode === 4
     ? (ekstrakWaktuMasukHps(logs) || hpsStartTimeById.get(String(doc.id)) || doc.updated_at)
@@ -504,7 +636,7 @@ async function tampilkanDetail(doc) {
 
   const step2Label = document.querySelector('#step-2 .step-label');
   if (step2Label) {
-    step2Label.textContent = namaKabagDetail ? `${namaKabagDetail} & KAK` : 'Kabag & KAK';
+    step2Label.textContent = namaKabagDetail ? `Verifikasi ${namaKabagDetail}` : 'Verifikasi Kabag';
   }
 
   const currentStep = getStepperStage(tahapKode);
@@ -545,12 +677,24 @@ async function tampilkanDetail(doc) {
     statusElement.textContent = log.keterangan || '';
 
     item.append(timeElement, statusElement);
-    if (log.catatan) {
+
+    const catatanText = String(log.catatan || '').trim();
+    const keteranganText = String(log.keterangan || '').trim();
+    if (catatanText && catatanText !== keteranganText) {
       const noteElement = document.createElement('div');
       noteElement.className = 'timeline-note';
-      noteElement.textContent = `Catatan: ${log.catatan}`;
+      noteElement.textContent = `Catatan: ${catatanText}`;
       item.appendChild(noteElement);
     }
+
+    // Hanya tampilkan indikator teks statis pada tahapan pengarsipan dokumen (tanpa mengambil kolom lampiran/URL)
+    if (logMemilikiArsipTahap(log)) {
+      const archiveIndicator = document.createElement('div');
+      archiveIndicator.className = 'timeline-archive-indicator';
+      archiveIndicator.textContent = 'Dokumen tahap ini: Terlampir / Terarsip (Akses Internal)';
+      item.appendChild(archiveIndicator);
+    }
+
     timelineList.appendChild(item);
   });
 

@@ -17,6 +17,7 @@ togglePassword.addEventListener('click', () => {
 
 formLogin.addEventListener('submit', async (e) => {
   e.preventDefault();
+  if (btnSubmit.disabled) return;
   loginError.style.display = 'none';
 
   if (!db) {
@@ -38,19 +39,26 @@ formLogin.addEventListener('submit', async (e) => {
   btnSubmit.textContent = 'Memproses...';
   btnSubmit.disabled = true;
 
-  const { error } = await db.auth.signInWithPassword({
-    email: email,
-    password: password
-  });
+  try {
+    const { error } = await db.auth.signInWithPassword({
+      email: email,
+      password: password
+    });
 
-  if (error) {
-    loginError.textContent = 'Login gagal: Email atau password salah.';
+    if (error) {
+      loginError.textContent = 'Login gagal: Email atau password salah.';
+      loginError.style.display = 'block';
+      btnSubmit.textContent = 'Masuk ke Sistem';
+      btnSubmit.disabled = false;
+      return;
+    }
+
+    window.location.href = 'dashboard.html';
+  } catch {
+    loginError.textContent = 'Gagal terhubung ke server autentikasi. Periksa koneksi internet lalu coba lagi.';
     loginError.style.display = 'block';
     btnSubmit.textContent = 'Masuk ke Sistem';
     btnSubmit.disabled = false;
-    return;
   }
-
-  window.location.href = 'dashboard.html';
 });
 })();
