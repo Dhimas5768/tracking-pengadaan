@@ -62,6 +62,9 @@
   --color-status-selesai-bg: #dcfce7;
   --color-status-selesai-text: #166534;
   --color-status-selesai-border: #86efac;
+  --color-status-pobatal-bg: #fff7ed;
+  --color-status-pobatal-text: #9a3412;
+  --color-status-pobatal-border: #fdba74;
   --color-doc-info-bg: #f8fafc;
   --color-doc-info-border: #e2e8f0;
   --font-display: "Segoe UI", system-ui, sans-serif;
@@ -2459,6 +2462,12 @@ body.modal-open {
   background: var(--color-status-ditolak-bg);
   color: var(--color-status-ditolak-text);
   border: 1px solid var(--color-status-ditolak-border);
+}
+
+.status-po-batal {
+  background: var(--color-status-pobatal-bg);
+  color: var(--color-status-pobatal-text);
+  border: 1px solid var(--color-status-pobatal-border);
 }
 
 .tag-stuck {

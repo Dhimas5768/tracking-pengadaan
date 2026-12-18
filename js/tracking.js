@@ -20,7 +20,8 @@ const legacyStageByStatus = new Map([
   ['Proses Pembelian Dimulai', 5],
   ['Proses Pembelian / Pencarian Barang', 5],
   ['Selesai (Barang Diterima Unit)', 6],
-  ['Selesai (PO / Kontrak Terbit)', 6]
+  ['Selesai (PO / Kontrak Terbit)', 6],
+  ['PO Dibatalkan', 7]
 ]);
 
 let publicDocuments = [];
@@ -51,13 +52,15 @@ function buatCell(teks, className = '') {
   return cell;
 }
 
-// Standarisasi 3 kategori warna status:
+// Standarisasi kategori warna status:
 // - status-selesai (Hijau): selesai / PO atau Kontrak terbit
 // - status-ditolak (Merah): ditolak / dikembalikan untuk revisi
+// - status-po-batal (Oranye): PO dibatalkan oleh Tim Pengadaan
 // - status-proses  (Kuning): seluruh status berjalan / menunggu verifikasi
 function statusClass(tahapKode) {
   if (tahapKode === 1) return 'status-ditolak';
   if (tahapKode === 6) return 'status-selesai';
+  if (tahapKode === 7) return 'status-po-batal';
   return 'status-proses';
 }
 
@@ -580,7 +583,11 @@ async function tampilkanDetail(doc) {
     if (outNomorPo) outNomorPo.textContent = tglPo ? `${nomorPoClean} (${tglPo})` : nomorPoClean;
     if (outPoPill) outPoPill.hidden = false;
     if (outPoDetail) {
-      outPoDetail.textContent = `Nomor PO / Kontrak Terbit: ${nomorPoClean}${tglPo ? ` · Tanggal PO: ${tglPo}` : ''}`;
+      // Untuk PO Dibatalkan, label menjelaskan bahwa nomor PO ini sudah dibatalkan
+      const labelPo = tahapKode === 7
+        ? `Nomor PO / Kontrak (Dibatalkan): ${nomorPoClean}${tglPo ? ` · Tanggal PO: ${tglPo}` : ''}`
+        : `Nomor PO / Kontrak Terbit: ${nomorPoClean}${tglPo ? ` · Tanggal PO: ${tglPo}` : ''}`;
+      outPoDetail.textContent = labelPo;
     }
   } else {
     if (outPoPill) outPoPill.hidden = true;
@@ -644,7 +651,17 @@ async function tampilkanDetail(doc) {
     const stepElement = document.getElementById(`step-${i}`);
     stepElement.classList.remove('done', 'active');
 
-    if (tahapKode >= 6 || i < currentStep) {
+    // tahap 7 (PO Dibatalkan): step 1–3 selesai (✓), step 4 ditampilkan aktif/tertahan
+    // karena PO sudah diterbitkan lalu dibatalkan — pengadaan belum tuntas.
+    if (tahapKode === 7) {
+      if (i < 4) {
+        stepElement.classList.add('done');
+        stepElement.querySelector('.step-circle').textContent = '✓';
+      } else {
+        stepElement.classList.add('active');
+        stepElement.querySelector('.step-circle').textContent = i;
+      }
+    } else if (tahapKode >= 6 || i < currentStep) {
       stepElement.classList.add('done');
       stepElement.querySelector('.step-circle').textContent = '✓';
     } else if (i === currentStep) {
