@@ -1,0 +1,10 @@
+# Folder tool / AI skill non-aplikasi
+.hallmark/
+.github/skills/
+
+# File sistem OS & editor
+.DS_Store
+Thumbs.db
+desktop.ini
+*.log
+.vscode/

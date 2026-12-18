@@ -37,8 +37,9 @@
         <div class="form-grid form-grid-align-start">
           <div class="form-group">
             <label for="noDokumen">Nomor PR</label>
-            <input type="text" id="noDokumen" maxlength="50" placeholder="Contoh: 007/LL3/XII/2026" required>
-            <small id="prFormatHint" class="field-hint">Format wajib: NNN/KODE_UNIT/ROMAWI_BULAN/TAHUN (contoh: 007/LL3/XII/2026)</small>
+            <input type="text" id="noDokumen" maxlength="50" placeholder="Contoh: 007/LL1/XII/2026" aria-describedby="prFormatHint prFormatError" required>
+            <small id="prFormatHint" class="field-hint">Format bebas/custom sesuai surat resmi unit; cantumkan kode unit jika tersedia (contoh: 007/LL1/XII/2026 atau 200/WCT-WHS/XI/2026).</small>
+            <small id="prFormatError" role="alert" style="display: block; color: #b91c1c;"></small>
           </div>
           <div class="form-group">
             <label for="unitKerja">Unit Kerja / PIC Pengaju</label>

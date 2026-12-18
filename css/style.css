@@ -95,7 +95,7 @@
 .toast-container {
   position: fixed;
   z-index: 1000;
-  top: var(--space-lg);
+  top: 76px;
   right: var(--space-lg);
   display: grid;
   gap: var(--space-xs);
@@ -133,7 +133,6 @@
 
 @media (max-width: 40rem) {
   .toast-container {
-    top: var(--space-sm);
     right: var(--space-sm);
     width: calc(100vw - 24px);
   }

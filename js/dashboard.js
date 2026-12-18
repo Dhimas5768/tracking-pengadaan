@@ -117,7 +117,6 @@ const DAFTAR_KEBUN_UNIT = [
 
 const VALID_KEBUN_UNIT_SET = new Set(DAFTAR_KEBUN_UNIT);
 const ROMAN_MONTHS = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII'];
-const ROMAN_MONTH_SET = new Set(ROMAN_MONTHS);
 const STORAGE_BUCKET = 'dokumen-pengadaan';
 const ALLOWED_MIME_TYPES = new Set([
   'application/pdf',
@@ -218,68 +217,29 @@ function resolveAccountUnitInfo(profile) {
 
 function validateNomorPr(rawNoPr, expectedUnitCode) {
   const normalized = String(rawNoPr || '').trim().toUpperCase();
-  const bulanContoh = getCurrentRomanMonth();
-  const tahunContoh = new Date().getFullYear();
-  const kodeContoh = expectedUnitCode || 'KODE_UNIT';
-  const contohPr = `007/${kodeContoh}/${bulanContoh}/${tahunContoh}`;
-
-  if (!expectedUnitCode) {
+  if (normalized.length < 3 || !/^[A-Z0-9/.-]+$/.test(normalized)) {
     return {
       valid: false,
       normalized,
-      message: `Kode unit untuk akun "${currentProfile?.nama_lengkap || 'User'}" belum terdaftar. Pastikan kolom kode_unit di profil Supabase atau konfigurasi UNIT_PR_CODES sudah diatur.`
+      message: 'Nomor PR minimal 3 karakter dan hanya boleh berisi huruf, angka, /, - atau titik tanpa spasi.'
     };
   }
 
-  const parts = normalized.split('/');
-  if (parts.length !== 4 || parts.some((part) => !part)) {
+  const expected = String(expectedUnitCode || '').trim().toUpperCase();
+  const parts = normalized.split(/[/-]/);
+  const codeParts = expected.split(/[/-]/);
+  const matchesUnit = parts.some((_, index) =>
+    codeParts.every((part, offset) => part === parts[index + offset])
+  );
+  if (expected && !matchesUnit) {
     return {
       valid: false,
       normalized,
-      message: `Format Nomor PR tidak sesuai. Wajib mengikuti pola NNN/KODE_UNIT/ROMAWI_BULAN/TAHUN (contoh: ${contohPr}).`
+      message: 'Nama kebun / unit kerja tidak sesuai dengan kode surat (Nomor PR).'
     };
   }
 
-  const [nomorUrut, kodeUnitInput, bulanRomawi, tahunStr] = parts;
-
-  if (!/^\d{3,5}$/.test(nomorUrut) || Number(nomorUrut) <= 0) {
-    return {
-      valid: false,
-      normalized,
-      message: `Bagian nomor urut Nomor PR ("${nomorUrut}") wajib berupa minimal 3 digit angka seperti 001 atau 007 (contoh: ${contohPr}).`
-    };
-  }
-
-  if (kodeUnitInput !== expectedUnitCode.toUpperCase()) {
-    return {
-      valid: false,
-      normalized,
-      message: `Kode unit pada Nomor PR ("${kodeUnitInput}") tidak cocok dengan kode unit akun Anda ("${expectedUnitCode}"). Gunakan format seperti ${contohPr}.`
-    };
-  }
-
-  if (!ROMAN_MONTH_SET.has(bulanRomawi)) {
-    return {
-      valid: false,
-      normalized,
-      message: `Bagian bulan pada Nomor PR ("${bulanRomawi}") wajib memakai angka Romawi I sampai XII (contoh: ${contohPr}).`
-    };
-  }
-
-  const tahunAngka = Number(tahunStr);
-  if (!/^\d{4}$/.test(tahunStr) || tahunAngka < 2020 || tahunAngka > 2100) {
-    return {
-      valid: false,
-      normalized,
-      message: `Bagian tahun pada Nomor PR ("${tahunStr}") wajib berupa 4 digit tahun yang valid (contoh: ${contohPr}).`
-    };
-  }
-
-  return {
-    valid: true,
-    normalized,
-    message: ''
-  };
+  return { valid: true, normalized, message: '' };
 }
 
 function escapeHtml(value) {
@@ -972,15 +932,13 @@ function terapkanPetunjukKodeUnitUser() {
   const noDokInput = document.getElementById('noDokumen');
   const prHint = document.getElementById('prFormatHint');
   const unitSelect = document.getElementById('unitKerja');
-  const contoh = `007/${kodeUnit || 'KODE_UNIT'}/${getCurrentRomanMonth()}/${new Date().getFullYear()}`;
+  const contoh = `007/${kodeUnit || 'LL1'}/${getCurrentRomanMonth()}/${new Date().getFullYear()}`;
 
   if (noDokInput) {
     noDokInput.placeholder = `Contoh: ${contoh}`;
   }
   if (prHint) {
-    prHint.textContent = kodeUnit
-      ? `Format wajib: NNN/${kodeUnit}/ROMAWI_BULAN/TAHUN (kode unit akun Anda: ${kodeUnit}, contoh: ${contoh})`
-      : 'Format wajib: NNN/KODE_UNIT/ROMAWI_BULAN/TAHUN';
+    prHint.textContent = 'Format bebas/custom sesuai surat resmi unit; cantumkan kode unit jika tersedia (contoh: 007/LL1/XII/2026 atau 200/WCT-WHS/XI/2026).';
   }
   if (unitSelect && unitName && !editingRevisionId && isValidUnitKerja(unitName)) {
     unitSelect.value = unitName;
@@ -2198,6 +2156,14 @@ document.getElementById('tabelBody').addEventListener('click', async (event) => 
   }
 });
 
+function clearPrError() {
+  document.getElementById('prFormatError').textContent = '';
+  document.getElementById('noDokumen').removeAttribute('aria-invalid');
+}
+
+document.getElementById('noDokumen').addEventListener('input', clearPrError);
+document.getElementById('unitKerja').addEventListener('change', clearPrError);
+
 // 4. Form Pengajuan Baru & Mode Revisi oleh USER / PIC Unit
 document.getElementById('formPengajuan').addEventListener('submit', async (e) => {
   e.preventDefault();
@@ -2237,7 +2203,7 @@ document.getElementById('formPengajuan').addEventListener('submit', async (e) =>
     return;
   }
 
-  // Validasi ketat Nomor PR (NNN/KODE_UNIT/ROMAWI_BULAN/TAHUN) & kecocokan unit akun login
+  // Validasi Nomor PR dan kecocokan unit akun login.
   const { kodeUnit: kodeUnitAkun, unitName: unitAkunTerdaftar } = resolveAccountUnitInfo(currentProfile);
   if (!isRevision && unitAkunTerdaftar && isValidUnitKerja(unitAkunTerdaftar) && unitKerja !== unitAkunTerdaftar) {
     showToast(`Unit Kerja yang dipilih ("${unitKerja}") tidak sesuai dengan unit akun Anda ("${unitAkunTerdaftar}").`, 'error');
@@ -2252,14 +2218,24 @@ document.getElementById('formPengajuan').addEventListener('submit', async (e) =>
 
   let noDok = rawNoPr.toUpperCase();
   if (shouldValidatePrFormat) {
-    const prCheck = validateNomorPr(rawNoPr, kodeUnitAkun);
+    const kodeUnitDipilih = unitKerja === unitAkunTerdaftar || !unitAkunTerdaftar
+      ? (kodeUnitAkun || UNIT_PR_CODES[unitKerja])
+      : UNIT_PR_CODES[unitKerja];
+    let prCheck = validateNomorPr(rawNoPr, kodeUnitDipilih);
+    if (!prCheck.valid && unitKerja === 'Kebun Workshop') {
+      const workshopCheck = validateNomorPr(rawNoPr, 'WCT-WHS');
+      if (workshopCheck.valid) prCheck = workshopCheck;
+    }
     if (!prCheck.valid) {
+      document.getElementById('prFormatError').textContent = prCheck.message;
+      document.getElementById('noDokumen').setAttribute('aria-invalid', 'true');
       showToast(prCheck.message, 'error');
       document.getElementById('noDokumen').focus();
       return;
     }
     noDok = prCheck.normalized;
   }
+  clearPrError();
 
   // Validasi 3 slot lampiran User (minimal Slot 1 / minimal 1 file wajib terisi)
   const slotValidation = userSlotPicker.validate();
