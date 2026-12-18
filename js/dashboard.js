@@ -598,7 +598,7 @@ function hitungTotalLampiran(item) {
 async function kirimNotifikasiEmail(permintaanId, statusBaru, picBaru, catatan) {
   const { data: docInfo, error } = await db
     .from('permintaan_barang')
-    .select('no_dokumen, judul_permintaan, profiles(email)')
+    .select('no_dokumen, judul_permintaan, daftar_po, profiles(email)')
     .eq('id', permintaanId)
     .single();
 
@@ -630,6 +630,41 @@ async function kirimNotifikasiEmail(permintaanId, statusBaru, picBaru, catatan) 
 let currentUser = null;
 let currentProfile = null;
 let permintaanData = [];
+
+function getDaftarPo(item) {
+  let daftar = item?.daftar_po;
+  if (typeof daftar === 'string') {
+    try { daftar = JSON.parse(daftar); } catch { daftar = null; }
+  }
+  if (Array.isArray(daftar) && daftar.length) {
+    return daftar.filter((po) => po && typeof po === 'object' && !Array.isArray(po) && typeof po.nomor_po === 'string' && po.nomor_po.trim() && po.nomor_po.trim() !== '-');
+  }
+  const nomor = typeof item?.nomor_po === 'string' ? item.nomor_po.trim() : '';
+  return nomor && nomor !== '-' ? [{ nomor_po: nomor, tanggal_po: item.tanggal_po || '', status: getTahapKode(item) === 7 ? 'dibatalkan' : 'aktif', alasan_batal: null, created_at: item.created_at || '', dibatalkan_at: null }] : [];
+}
+function nomorPoAktif(item) {
+  return getDaftarPo(item).filter((po) => po.status === 'aktif').map((po) => po.nomor_po).join(', ');
+}
+function renderDaftarPo(container, item) {
+  container.replaceChildren();
+  container.classList.add('po-detail-list');
+  getDaftarPo(item).forEach((po) => {
+    const row = document.createElement('span');
+    row.className = 'po-detail-item';
+    const name = document.createElement('strong');
+    name.textContent = po.nomor_po || '-';
+    const badge = document.createElement('span');
+    badge.className = `po-status ${po.status === 'aktif' ? 'po-status-active' : 'po-status-cancelled'}`;
+    badge.textContent = po.status === 'aktif' ? 'Aktif' : 'Dibatalkan';
+    row.append(name, badge);
+    if (po.tanggal_po || po.alasan_batal) {
+      const details = document.createElement('span');
+      details.textContent = [po.tanggal_po, po.alasan_batal ? `Alasan: ${po.alasan_batal}` : ''].filter(Boolean).join(' · ');
+      row.appendChild(details);
+    }
+    container.appendChild(row);
+  });
+}
 let onlyMyActions = false;
 let editingRevisionId = null;
 let isLoadingRevision = false;
@@ -1000,6 +1035,7 @@ async function initDashboard() {
     }
 
     currentProfile = profil;
+    document.getElementById('poQuickActions').hidden = profil.role !== 'pengadaan';
     const labelRoleNavbar = isRoleKabag(profil.role)
       ? labelKabag(profil.role)
       : String(profil.role || '').toUpperCase();
@@ -1058,7 +1094,7 @@ async function muatDataPermintaan() {
     while (true) {
       let query = db
         .from('permintaan_barang')
-        .select('id,no_dokumen,unit_kerja,kabag_tujuan,judul_permintaan,deskripsi_barang,file_kak_url,lampiran_tahapan,nomor_po,tanggal_po,tahap_kode,created_at,updated_at,status_saat_ini,pic_saat_ini,is_revisi');
+        .select('id,no_dokumen,unit_kerja,kabag_tujuan,judul_permintaan,deskripsi_barang,file_kak_url,lampiran_tahapan,nomor_po,tanggal_po,daftar_po,tahap_kode,created_at,updated_at,status_saat_ini,pic_saat_ini,is_revisi');
 
       if (isRoleKabag(currentProfile?.role)) {
         query = query.eq('kabag_tujuan', currentProfile.role);
@@ -1184,7 +1220,7 @@ document.getElementById('btnExportExcel').addEventListener('click', () => {
       Deskripsi: sanitizeExcelCell(item.deskripsi_barang),
       'PIC Saat Ini': sanitizeExcelCell(item.pic_saat_ini),
       'Status Terkini': sanitizeExcelCell(item.status_saat_ini),
-      'Nomor PO / Kontrak': sanitizeExcelCell(item.nomor_po || '-'),
+      'Nomor PO / Kontrak': sanitizeExcelCell(nomorPoAktif(item) || (getTahapKode(item) === 7 ? 'PO Dibatalkan' : '-')),
       'Tanggal PO / Kontrak': sanitizeExcelCell(item.tanggal_po ? formatTanggalSingkat(item.tanggal_po) : '-'),
       Realisasi: sanitizeExcelCell(
         getTahapKode(item) === 6 ? 'Selesai (PO / Kontrak Terbit)'
@@ -1246,8 +1282,8 @@ function renderTabelPermintaan(data) {
       ? `<div class="table-description">${escapeHtml(item.deskripsi_barang)}</div>`
       : '';
 
-    const nomorPoClean = String(item.nomor_po || '').trim();
-    const tglPoLabel = item.tanggal_po ? ` · ${formatTanggalSingkat(item.tanggal_po)}` : '';
+    const nomorPoClean = nomorPoAktif(item) || (tahap === 7 ? 'PO Dibatalkan' : '');
+    const tglPoLabel = '';
     const poBadgeHtml = nomorPoClean
       ? `<div class="table-po-badge">PO / Kontrak: ${escapeHtml(nomorPoClean)}${escapeHtml(tglPoLabel)}</div>`
       : '';
@@ -1340,6 +1376,7 @@ function buatTombolAksi(item) {
       return actionGroup(`
         ${actionButton('update-procurement', 'btn-green-outline', 'Update Progres Pengadaan')}
         ${actionButton('complete', 'btn-green', 'Closing / Terbit PO & Kontrak')}
+        ${actionButton('create-new-po', 'btn-blue', 'Create PO Baru')}
       `);
     }
     return actionGroup('<span class="table-waiting">Diproses Tim Pengadaan</span>');
@@ -1349,7 +1386,7 @@ function buatTombolAksi(item) {
   if (tahap === 6) {
     if (role === 'pengadaan') {
       return actionGroup(`
-        ${actionButton('cancel-po', 'btn-danger', 'Batalkan PO')}
+        ${getDaftarPo(item).some((po) => po.status === 'aktif') ? actionButton('cancel-po', 'btn-danger', 'Batalkan PO') : ''}
         ${actionButton('create-new-po', 'btn-blue', 'Create PO Baru')}
       `);
     }
@@ -1596,7 +1633,7 @@ async function bukaModalRiwayat(item, triggerButton) {
   }
   document.getElementById('historyModalStatus').textContent = `Posisi PIC: ${item.pic_saat_ini || '-'}`;
 
-  const nomorPo = String(item.nomor_po || '').trim();
+  const nomorPo = nomorPoAktif(item);
   const poPill = document.getElementById('historyModalPoPill');
   const poPillText = document.getElementById('historyModalNomorPo');
   const poInfoEl = document.getElementById('historyModalPoInfo');
@@ -1622,6 +1659,11 @@ async function bukaModalRiwayat(item, triggerButton) {
       poInfoEl.textContent = '';
       poInfoEl.hidden = true;
     }
+  }
+
+  if (poInfoEl) {
+    renderDaftarPo(poInfoEl, item);
+    poInfoEl.hidden = getDaftarPo(item).length === 0;
   }
 
   if (deskripsiEl) {
@@ -1753,6 +1795,66 @@ let activeActionContext = null;
 let lastActionTrigger = null;
 let isSubmittingActionModal = false;
 
+function bukaModalMultiPo(mode, initial, trigger) {
+  if (currentProfile?.role !== 'pengadaan') return;
+  const candidates = permintaanData.filter((item) => [5, 6, 7].includes(getTahapKode(item)) &&
+    (mode !== 'cancel' || getDaftarPo(item).some((po) => po.status === 'aktif')));
+  const unit = document.getElementById('poUnit');
+  const pr = document.getElementById('poPr');
+  const list = document.getElementById('poList');
+  bukaModalAksi({
+    item: initial || {}, multiPo: mode,
+    title: mode === 'create' ? 'Create PO Baru' : 'Batalkan PO',
+    subtitle: 'Pilih unit dan nomor PR. Arsip PR tetap dipertahankan.',
+    requirePo: mode === 'create', optionalFiles: mode === 'create', deptAttachmentKey: 'pengadaan',
+    requireNote: mode === 'cancel', noteLabel: mode === 'cancel' ? 'Alasan Pembatalan PO' : 'Catatan (Opsional)',
+    dangerButton: mode === 'cancel', confirmText: mode === 'cancel' ? 'Batalkan PO Terpilih' : 'Terbitkan PO Baru',
+    onSubmit: ({ catatan, files, nomorPo, tanggalPo }) => {
+      const item = candidates.find((row) => String(row.id) === pr.value);
+      if (!item) return false;
+      return mode === 'create' ? buatPoBaruDariPrLama(item, nomorPo, tanggalPo, catatan, files)
+        : batalkanPo(item, catatan, [...list.querySelectorAll('input:checked')].map((el) => el.value));
+    }
+  }, trigger);
+  unit.replaceChildren(new Option('Semua Unit', ''));
+  [...new Set(permintaanData.map((item) => item.unit_kerja).filter(Boolean))].sort().forEach((value) => unit.add(new Option(value, value)));
+  unit.value = initial?.unit_kerja || '';
+  function renderList() {
+    list.replaceChildren();
+    const item = candidates.find((row) => String(row.id) === pr.value);
+    document.getElementById('actionModalNoPr').textContent = item?.no_dokumen || '-';
+    document.getElementById('actionModalUnit').textContent = item?.unit_kerja || '-';
+    document.getElementById('poListLabel').textContent = mode === 'cancel' ? 'Pilih Nomor PO Aktif' : 'PO yang sudah ada pada PR ini';
+    const entries = item ? getDaftarPo(item) : [];
+    entries.forEach((po, index) => {
+      if (mode === 'cancel' && po.status !== 'aktif') return;
+      const row = document.createElement(mode === 'cancel' ? 'label' : 'div');
+      row.className = 'po-list-item';
+      if (mode === 'cancel') {
+        const checkbox = document.createElement('input');
+        checkbox.type = 'checkbox'; checkbox.value = String(index); row.appendChild(checkbox);
+      }
+      const text = document.createElement('span');
+      text.textContent = `${po.nomor_po} — ${po.status === 'aktif' ? 'Aktif' : 'Dibatalkan'}${po.alasan_batal ? ` · Alasan: ${po.alasan_batal}` : ''}`;
+      row.appendChild(text); list.appendChild(row);
+    });
+    if (!list.children.length) list.textContent = item ? 'Belum ada PO aktif.' : 'Pilih PR terlebih dahulu.';
+  }
+  function renderPr(selected = '') {
+    pr.replaceChildren(new Option('Pilih Nomor PR', ''));
+    candidates.filter((item) => !unit.value || item.unit_kerja === unit.value).forEach((item) => {
+      pr.add(new Option(`${item.no_dokumen || '-'} — ${item.unit_kerja || '-'} — ${item.judul_permintaan || '-'}`, String(item.id)));
+    });
+    pr.value = selected; renderList();
+    if (pr.options.length === 1) list.textContent = 'Tidak ada PR yang memenuhi syarat untuk unit ini.';
+  }
+  unit.onchange = () => renderPr();
+  pr.onchange = renderList;
+  renderPr(initial ? String(initial.id) : '');
+}
+document.getElementById('btnCreatePo').addEventListener('click', (event) => bukaModalMultiPo('create', null, event.currentTarget));
+document.getElementById('btnCancelPo').addEventListener('click', (event) => bukaModalMultiPo('cancel', null, event.currentTarget));
+
 function bukaModalAksi(config, triggerButton) {
   if (!actionModal) return;
   activeActionContext = config;
@@ -1764,10 +1866,11 @@ function bukaModalAksi(config, triggerButton) {
   document.getElementById('actionModalTitle').textContent = config.title;
   document.getElementById('actionModalSubtitle').textContent = config.subtitle || '';
 
-  if (config.requireFiles && config.deptAttachmentKey) {
+  document.getElementById('multiPoSelector').hidden = !config.multiPo;
+  if ((config.requireFiles || config.optionalFiles) && config.deptAttachmentKey) {
     actionUploadGroup.hidden = false;
     actionSlotPicker.setDepartment(config.deptAttachmentKey);
-    actionUploadLabel.innerHTML = `${escapeHtml(config.uploadLabel)} <span class="label-required">(Minimal Slot 1 Wajib)</span>`;
+    actionUploadLabel.innerHTML = config.optionalFiles ? 'Lampiran PO (Opsional)' : `${escapeHtml(config.uploadLabel)} <span class="label-required">(Minimal Slot 1 Wajib)</span>`;
     actionUploadHint.textContent = config.uploadHint || 'Format didukung: PDF, PNG, JPG, JPEG (batas ukuran mengikuti keterangan tiap slot).';
   } else {
     actionUploadGroup.hidden = true;
@@ -1776,8 +1879,8 @@ function bukaModalAksi(config, triggerButton) {
 
   if (config.requirePo) {
     actionPoFields.hidden = false;
-    actionNomorPoInput.value = config.item.nomor_po || '';
-    actionTanggalPoInput.value = config.item.tanggal_po || getTodayIsoDate();
+    actionNomorPoInput.value = config.multiPo ? '' : (config.item.nomor_po || '');
+    actionTanggalPoInput.value = config.multiPo ? getTodayIsoDate() : (config.item.tanggal_po || getTodayIsoDate());
   } else {
     actionPoFields.hidden = true;
     actionNomorPoInput.value = '';
@@ -1860,7 +1963,7 @@ actionModalForm?.addEventListener('submit', async (event) => {
   if (ctx.requirePo) {
     nomorPo = actionNomorPoInput.value.trim();
     tanggalPo = actionTanggalPoInput.value.trim();
-    if (!nomorPo || nomorPo.length > 100) {
+    if (!nomorPo || nomorPo === '-' || nomorPo.length > 100) {
       showToast('Nomor PO / Kontrak wajib diisi (maksimal 100 karakter).', 'error');
       actionNomorPoInput.focus();
       return;
@@ -1872,7 +1975,15 @@ actionModalForm?.addEventListener('submit', async (event) => {
     }
   }
 
-  let selectedSlotEntries = [];
+  if (ctx.multiPo && !document.getElementById('poPr').value) {
+    showToast('Pilih Nomor PR terlebih dahulu.', 'error');
+    return;
+  }
+  if (ctx.multiPo === 'cancel' && !document.querySelector('#poList input:checked')) {
+    showToast('Pilih minimal satu PO aktif.', 'error');
+    return;
+  }
+  let selectedSlotEntries = ctx.optionalFiles ? actionSlotPicker.getEntries() : [];
   if (ctx.requireFiles) {
     const slotCheck = actionSlotPicker.validate();
     if (!slotCheck.valid) {
@@ -2179,48 +2290,12 @@ document.getElementById('tabelBody').addEventListener('click', async (event) => 
         })
       }, button);
       break;
-    case 'cancel-po': {
-      if (currentProfile?.role !== 'pengadaan' || getTahapKode(item) !== 6) {
-        showToast('Hanya Tim Pengadaan yang dapat membatalkan PO pada status PO terbit.', 'error');
-        return;
-      }
-      const nomorPoLama = String(item.nomor_po || '').trim();
-      bukaModalAksi({
-        item,
-        title: `Batalkan PO${nomorPoLama ? ` — ${nomorPoLama}` : ''}`,
-        subtitle: 'PO akan dibatalkan. Dokumen PR dan seluruh lampiran tetap dipertahankan. Tim Pengadaan dapat menerbitkan PO baru dari dokumen PR yang sama.',
-        noteLabel: 'Alasan Pembatalan PO',
-        notePlaceholder: 'Jelaskan alasan pembatalan PO (misal: harga berubah, vendor tidak tersedia, spek direvisi)...',
-        requireNote: true,
-        maxNoteLength: 300,
-        dangerButton: true,
-        confirmText: 'Konfirmasi Batalkan PO',
-        onSubmit: ({ catatan }) => batalkanPo(item, catatan)
-      }, button);
+    case 'cancel-po':
+      bukaModalMultiPo('cancel', item, button);
       break;
-    }
-    case 'create-new-po': {
-      const tahapItem = getTahapKode(item);
-      if (currentProfile?.role !== 'pengadaan' || (tahapItem !== 6 && tahapItem !== 7)) {
-        showToast('Hanya Tim Pengadaan yang dapat menerbitkan PO baru dari dokumen PR yang sudah ada.', 'error');
-        return;
-      }
-      const nomorPoSebelumnya = String(item.nomor_po || '').trim();
-      bukaModalAksi({
-        item,
-        title: 'Create PO Baru — Pakai Dokumen PR yang Sama',
-        subtitle: `Nomor PR: ${item.no_dokumen || '-'} · Unit: ${item.unit_kerja || '-'} · Judul: ${item.judul_permintaan || '-'}${nomorPoSebelumnya ? ` · PO sebelumnya: ${nomorPoSebelumnya}` : ''}. Dokumen PR dan arsip lama tetap dipertahankan.`,
-        requirePo: true,
-        requireFiles: false,
-        noteLabel: 'Catatan PO Baru (Opsional)',
-        notePlaceholder: 'Contoh: PO baru diterbitkan setelah negosiasi ulang dengan vendor...',
-        requireNote: false,
-        maxNoteLength: 300,
-        confirmText: 'Terbitkan PO Baru & Tandai Selesai',
-        onSubmit: ({ catatan, files, nomorPo, tanggalPo }) => buatPoBaruDariPrLama(item, nomorPo, tanggalPo, catatan, files)
-      }, button);
+    case 'create-new-po':
+      bukaModalMultiPo('create', item, button);
       break;
-    }
     default:
       break;
   }
@@ -2333,7 +2408,7 @@ document.getElementById('formPengajuan').addEventListener('submit', async (e) =>
     const escapedNoDok = noDok.replace(/[\\%_]/g, '\\$&');
     let checkQuery = db
       .from('permintaan_barang')
-      .select('id,no_dokumen')
+      .select('id,no_dokumen,daftar_po')
       .ilike('no_dokumen', escapedNoDok);
     if (isRevision) {
       checkQuery = checkQuery.neq('id', revisionId);
@@ -2556,6 +2631,10 @@ async function prosesTahap({
     }
   }
 
+  if (tahapBaru === 6 && getDaftarPo(item).some((po) => String(po.nomor_po || '').trim().toUpperCase() === String(nomorPo).trim().toUpperCase())) {
+    showToast('Nomor PO sudah pernah terdaftar pada PR ini.', 'error');
+    return false;
+  }
   const lockKey = String(id);
   if (processingPermintaan.has(lockKey)) return false;
   processingPermintaan.add(lockKey);
@@ -2588,15 +2667,14 @@ async function prosesTahap({
     }
 
     if (tahapBaru === 6 && nomorPo) {
-      updatePayload.nomor_po = nomorPo;
+      updatePayload.daftar_po = [...getDaftarPo(item), { nomor_po: nomorPo, tanggal_po: tanggalPo, status: 'aktif', alasan_batal: null, created_at: new Date().toISOString(), dibatalkan_at: null }];
+      updatePayload.nomor_po = updatePayload.daftar_po.filter((po) => po.status === 'aktif').map((po) => po.nomor_po).join(', ');
       updatePayload.tanggal_po = tanggalPo || null;
     }
 
-    const { data: updatedRows, error } = await db
-      .from('permintaan_barang')
-      .update(updatePayload)
-      .eq('id', id)
-      .select('id');
+    let updateQuery = db.from('permintaan_barang').update(updatePayload).eq('id', id);
+    if (tahapBaru === 6 && item.updated_at) updateQuery = updateQuery.eq('updated_at', item.updated_at);
+    const { data: updatedRows, error } = await updateQuery.select('id');
 
     if (error || !updatedRows || updatedRows.length === 0) {
       await hapusLampiranYatim(uploadedStageFiles);
@@ -2737,59 +2815,41 @@ async function updateProgres(id, tim, catatanProgres) {
 
 // 7a. Batalkan PO (role pengadaan, tahap 6 → 7)
 // Dokumen PR, lampiran_tahapan, dan semua arsip tetap dipertahankan.
-async function batalkanPo(item, alasanPembatalan) {
-  if (currentProfile?.role !== 'pengadaan') {
-    showToast('Hanya Tim Pengadaan yang dapat membatalkan PO.', 'error');
-    return false;
-  }
-  if (getTahapKode(item) !== 6) {
-    showToast('Pembatalan PO hanya tersedia untuk permintaan dengan status PO / Kontrak terbit.', 'error');
-    return false;
-  }
-
+async function batalkanPo(item, alasanPembatalan, selected) {
+  if (currentProfile?.role !== 'pengadaan' || !String(alasanPembatalan || '').trim() || !Array.isArray(selected) || !selected.length) return false;
   const lockKey = String(item.id);
   if (processingPermintaan.has(lockKey)) return false;
   processingPermintaan.add(lockKey);
-
   try {
-    const nomorPoLama = String(item.nomor_po || '').trim();
-    const keteranganLog = nomorPoLama
-      ? `PO Dibatalkan — No. PO sebelumnya: ${nomorPoLama}. Alasan: ${alasanPembatalan}`
-      : `PO Dibatalkan. Alasan: ${alasanPembatalan}`;
-
-    const { data: updatedRows, error } = await db
-      .from('permintaan_barang')
-      .update({
-        tahap_kode: 7,
-        status_saat_ini: 'PO Dibatalkan',
-        pic_saat_ini: 'Tim Pengadaan',
-        is_revisi: false,
-        updated_at: new Date().toISOString()
-      })
-      .eq('id', item.id)
-      .select('id');
-
-    if (error || !updatedRows || updatedRows.length === 0) {
-      if (error) console.error('Gagal membatalkan PO:', error);
-      showToast('Pembatalan PO gagal disimpan. Periksa akses Anda lalu coba lagi.', 'error');
+    const now = new Date().toISOString();
+    const original = getDaftarPo(item);
+    const names = original.filter((po, index) => selected.includes(String(index)) && po.status === 'aktif').map((po) => po.nomor_po);
+    if (!names.length || names.length !== selected.length) {
+      showToast('Pilihan PO tidak valid.', 'error');
       return false;
     }
-
-    const { error: logError } = await db.from('tracking_logs').insert([{
-      permintaan_id: item.id,
-      tahap_nama: 'Tim Pengadaan',
-      keterangan: keteranganLog,
-      catatan: alasanPembatalan,
-      updated_by: currentUser.id
-    }]);
-
-    if (logError) {
-      console.error('PO dibatalkan, tetapi tracking log gagal disimpan:', logError);
-      showToast('PO dibatalkan, tetapi riwayat belum berhasil dicatat. Hubungi administrator.', 'error');
-    } else {
-      showToast(`PO${nomorPoLama ? ` "${nomorPoLama}"` : ''} berhasil dibatalkan. Gunakan tombol "Create PO Baru" untuk menerbitkan pengganti.`);
+    const daftar = original.map((po, index) => selected.includes(String(index)) && po.status === 'aktif'
+      ? { ...po, status: 'dibatalkan', alasan_batal: alasanPembatalan, dibatalkan_at: now } : po);
+    const aktif = daftar.filter((po) => po.status === 'aktif').map((po) => po.nomor_po);
+    let query = db.from('permintaan_barang').update({
+      daftar_po: daftar, nomor_po: aktif.join(', '), tahap_kode: aktif.length ? 6 : 7,
+      status_saat_ini: aktif.length ? 'Selesai (PO / Kontrak Terbit)' : 'PO Dibatalkan',
+      pic_saat_ini: aktif.length ? 'Selesai' : 'Tim Pengadaan', is_revisi: false, updated_at: now
+    }).eq('id', item.id);
+    if (item.updated_at) query = query.eq('updated_at', item.updated_at);
+    const { data, error } = await query.select('id');
+    if (error || !data?.length) {
+      showToast('Data berubah atau pembatalan gagal. Muat ulang dan coba lagi.', 'error');
+      await muatDataPermintaan();
+      return false;
     }
-
+    const { error: logError } = await db.from('tracking_logs').insert([{
+      permintaan_id: item.id, tahap_nama: 'Tim Pengadaan',
+      keterangan: `PO dibatalkan untuk PR ${item.no_dokumen || '-'}: ${names.join(', ')}. Alasan: ${alasanPembatalan}`,
+      catatan: alasanPembatalan, updated_by: currentUser.id
+    }]);
+    if (logError) showToast('PO dibatalkan, tetapi riwayat gagal dicatat. Hubungi administrator.', 'error');
+    else showToast('PO terpilih berhasil dibatalkan.');
     await muatDataPermintaan();
     return true;
   } finally {
@@ -2806,13 +2866,13 @@ async function buatPoBaruDariPrLama(item, nomorPoBaruRaw, tanggalPo, catatan, fi
     return false;
   }
   const tahapItem = getTahapKode(item);
-  if (tahapItem !== 6 && tahapItem !== 7) {
-    showToast('Create PO Baru hanya tersedia untuk permintaan dengan PO terbit atau PO yang sudah dibatalkan.', 'error');
+  if (![5, 6, 7].includes(tahapItem)) {
+    showToast('Create PO Baru hanya tersedia pada tahap pengadaan, PO terbit, atau PO dibatalkan.', 'error');
     return false;
   }
 
   const nomorPoBaru = String(nomorPoBaruRaw || '').trim();
-  if (!nomorPoBaru || nomorPoBaru.length > 100) {
+  if (!nomorPoBaru || nomorPoBaru === '-' || nomorPoBaru.length > 100) {
     showToast('Nomor PO Baru wajib diisi (maksimal 100 karakter).', 'error');
     return false;
   }
@@ -2821,9 +2881,8 @@ async function buatPoBaruDariPrLama(item, nomorPoBaruRaw, tanggalPo, catatan, fi
     return false;
   }
 
-  const nomorPoLama = String(item.nomor_po || '').trim();
-  if (nomorPoLama && nomorPoBaru.toUpperCase() === nomorPoLama.toUpperCase()) {
-    showToast(`Nomor PO Baru tidak boleh sama dengan Nomor PO yang sebelumnya ("${nomorPoLama}"). Gunakan Nomor PO yang berbeda.`, 'error');
+  if (getDaftarPo(item).some((po) => String(po.nomor_po || '').trim().toUpperCase() === nomorPoBaru.toUpperCase())) {
+    showToast('Nomor PO Baru sudah pernah terdaftar pada PR ini.', 'error');
     return false;
   }
 
@@ -2847,7 +2906,8 @@ async function buatPoBaruDariPrLama(item, nomorPoBaruRaw, tanggalPo, catatan, fi
       status_saat_ini: 'Selesai (PO / Kontrak Terbit)',
       pic_saat_ini: 'Selesai',
       is_revisi: false,
-      nomor_po: nomorPoBaru,
+      daftar_po: [...getDaftarPo(item), { nomor_po: nomorPoBaru, tanggal_po: tanggalPo, status: 'aktif', alasan_batal: null, created_at: new Date().toISOString(), dibatalkan_at: null }],
+      nomor_po: [...getDaftarPo(item).filter((po) => po.status === 'aktif').map((po) => po.nomor_po), nomorPoBaru].join(', '),
       tanggal_po: tanggalPo || null,
       updated_at: new Date().toISOString()
     };
@@ -2860,22 +2920,19 @@ async function buatPoBaruDariPrLama(item, nomorPoBaruRaw, tanggalPo, catatan, fi
       };
     }
 
-    const { data: updatedRows, error } = await db
-      .from('permintaan_barang')
-      .update(updatePayload)
-      .eq('id', item.id)
-      .select('id');
+    let updateQuery = db.from('permintaan_barang').update(updatePayload).eq('id', item.id);
+    if (item.updated_at) updateQuery = updateQuery.eq('updated_at', item.updated_at);
+    const { data: updatedRows, error } = await updateQuery.select('id');
 
     if (error || !updatedRows || updatedRows.length === 0) {
       await hapusLampiranYatim(uploadedNewPoFiles);
       if (error) console.error('Gagal menerbitkan PO baru:', error);
-      showToast('Penerbitan PO Baru gagal disimpan. Periksa akses Anda lalu coba lagi.', 'error');
+      showToast('Data berubah atau penerbitan PO gagal. Muat ulang data dan coba lagi.', 'error');
+      await muatDataPermintaan();
       return false;
     }
 
-    const keteranganLog = nomorPoLama
-      ? `PO Baru diterbitkan — No. PO: ${nomorPoBaru} (menggantikan PO sebelumnya: ${nomorPoLama})`
-      : `PO Baru diterbitkan — No. PO: ${nomorPoBaru}`;
+    const keteranganLog = `PO Baru diterbitkan untuk PR ${item.no_dokumen || '-'} — No. PO: ${nomorPoBaru}`;
 
     const logPayload = {
       permintaan_id: item.id,

@@ -197,6 +197,10 @@
               <option value="KBL">KBL</option>
             </select>
           </div>
+          <div id="poQuickActions" class="po-quick-actions" hidden>
+            <button type="button" id="btnCreatePo" class="btn-sm btn-blue">+ Create PO Baru</button>
+            <button type="button" id="btnCancelPo" class="btn-sm btn-danger">Batalkan PO</button>
+          </div>
           <div class="report-toolbar" aria-label="Export laporan">
             <label for="reportStartDate">Dari</label>
             <input type="date" id="reportStartDate">
@@ -281,6 +285,11 @@
       </div>
       <form id="actionModalForm">
         <div class="modal-body action-modal-body">
+          <div id="multiPoSelector" hidden>
+            <div class="form-group"><label for="poUnit">Unit / Kebun</label><select id="poUnit"></select></div>
+            <div class="form-group"><label for="poPr">Pilih Nomor PR (Nomor Surat)</label><select id="poPr"></select></div>
+            <div class="form-group"><label id="poListLabel">Daftar PO</label><div id="poList" class="po-list"></div></div>
+          </div>
           <div id="actionPoFields" class="action-po-grid" hidden>
             <div class="form-group">
               <label for="actionNomorPo">Nomor PO / Kontrak <span class="label-required">(Wajib)</span></label>

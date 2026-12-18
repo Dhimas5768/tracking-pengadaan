@@ -9,6 +9,41 @@ const publicDocumentCount = document.getElementById('publicDocumentCount');
 const processGuide = document.getElementById('processGuide');
 const filterPublicUnit = document.getElementById('filterPublicUnit');
 
+function getDaftarPo(item) {
+  let daftar = item?.daftar_po;
+  if (typeof daftar === 'string') {
+    try { daftar = JSON.parse(daftar); } catch { daftar = null; }
+  }
+  if (Array.isArray(daftar) && daftar.length) {
+    return daftar.filter((po) => po && typeof po === 'object' && !Array.isArray(po) && typeof po.nomor_po === 'string' && po.nomor_po.trim() && po.nomor_po.trim() !== '-');
+  }
+  const nomor = typeof item?.nomor_po === 'string' ? item.nomor_po.trim() : '';
+  return nomor && nomor !== '-' ? [{ nomor_po: nomor, tanggal_po: item.tanggal_po || '', status: getTahapKode(item) === 7 ? 'dibatalkan' : 'aktif', alasan_batal: null }] : [];
+}
+function nomorPoAktif(item) {
+  return getDaftarPo(item).filter((po) => po.status === 'aktif').map((po) => po.nomor_po).join(', ');
+}
+function renderDaftarPo(container, item) {
+  container.replaceChildren();
+  container.classList.add('po-detail-list');
+  getDaftarPo(item).forEach((po) => {
+    const row = document.createElement('span');
+    row.className = 'po-detail-item';
+    const name = document.createElement('strong');
+    name.textContent = po.nomor_po || '-';
+    const badge = document.createElement('span');
+    badge.className = `po-status ${po.status === 'aktif' ? 'po-status-active' : 'po-status-cancelled'}`;
+    badge.textContent = po.status === 'aktif' ? 'Aktif' : 'Dibatalkan';
+    row.append(name, badge);
+    if (po.tanggal_po || po.alasan_batal) {
+      const details = document.createElement('span');
+      details.textContent = [po.tanggal_po, po.alasan_batal ? `Alasan: ${po.alasan_batal}` : ''].filter(Boolean).join(' · ');
+      row.appendChild(details);
+    }
+    container.appendChild(row);
+  });
+}
+
 const legacyStageByStatus = new Map([
   ['Menunggu Persetujuan Kepala Bagian', 2],
   ['Disetujui Kabag & Dikirim ke HPS', 4],
@@ -253,7 +288,7 @@ async function muatDashboardUmum() {
     while (true) {
       const { data, error } = await db
         .from('permintaan_barang')
-        .select('id,no_dokumen,judul_permintaan,unit_kerja,kabag_tujuan,deskripsi_barang,status_saat_ini,pic_saat_ini,tahap_kode,updated_at,is_revisi,nomor_po,tanggal_po')
+        .select('id,no_dokumen,judul_permintaan,unit_kerja,kabag_tujuan,deskripsi_barang,status_saat_ini,pic_saat_ini,tahap_kode,updated_at,is_revisi,nomor_po,tanggal_po,daftar_po')
         .order('updated_at', { ascending: false })
         .order('id', { ascending: false })
         .range(start, start + pageSize - 1);
@@ -288,6 +323,7 @@ async function muatDashboardUmum() {
           is_revisi: rawDoc.is_revisi,
           nomor_po: rawDoc.nomor_po,
           tanggal_po: rawDoc.tanggal_po,
+          daftar_po: rawDoc.daftar_po,
           arsipPublik: buatIndikatorArsipTahap(tahapKode, rawDoc.nomor_po)
         };
       });
@@ -435,10 +471,11 @@ function renderDashboardUmum() {
     row.dataset.documentId = String(doc.id);
 
     const prCell = buatCell(doc.no_dokumen || '-', 'public-doc-number');
-    if (doc.nomor_po) {
+    const poLabel = nomorPoAktif(doc) || (tahapKode === 7 ? 'PO Dibatalkan' : '');
+    if (poLabel) {
       const poSpan = document.createElement('span');
       poSpan.className = 'table-po-badge';
-      poSpan.textContent = `PO/Kontrak: ${doc.nomor_po}`;
+      poSpan.textContent = `PO/Kontrak: ${poLabel}`;
       prCell.appendChild(document.createElement('br'));
       prCell.appendChild(poSpan);
     }
@@ -574,7 +611,7 @@ async function tampilkanDetail(doc) {
   document.getElementById('outKabagTujuan').textContent = namaKabagDetail || '-';
   document.getElementById('outJudul').textContent = doc.judul_permintaan || '-';
 
-  const nomorPoClean = String(doc.nomor_po || '').trim();
+  const nomorPoClean = nomorPoAktif(doc);
   const outPoPill = document.getElementById('outPoPill');
   const outNomorPo = document.getElementById('outNomorPo');
   const outPoDetail = document.getElementById('outPoDetail');
@@ -593,6 +630,8 @@ async function tampilkanDetail(doc) {
     if (outPoPill) outPoPill.hidden = true;
     if (outPoDetail) outPoDetail.textContent = '';
   }
+
+  if (outPoDetail) renderDaftarPo(outPoDetail, doc);
 
   const outDeskripsi = document.getElementById('outDeskripsi');
   outDeskripsi.textContent = doc.deskripsi_barang
@@ -614,7 +653,7 @@ async function tampilkanDetail(doc) {
   outRejectionReason.textContent = reason ? `Alasan penolakan: ${reason}` : '';
 
   const docInfo = document.getElementById('docInfo');
-  const hasDocInfo = Boolean(doc.deskripsi_barang || nomorPoClean || doc.arsipPublik?.hasAny || reason);
+  const hasDocInfo = Boolean(doc.deskripsi_barang || getDaftarPo(doc).length || doc.arsipPublik?.hasAny || reason);
   docInfo.style.display = hasDocInfo ? 'grid' : 'none';
 
   const outPicEl = document.getElementById('outPic');

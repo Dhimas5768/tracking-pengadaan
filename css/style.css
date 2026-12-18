@@ -1,3 +1,17 @@
+/* Multi-PO: controls and status indicators */
+.po-quick-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.po-quick-actions[hidden] { display: none; }
+.po-list { max-height: 200px; overflow-y: auto; border: 1px solid #d2dbd4; border-radius: 8px; padding: 0.5rem; }
+.po-list-item { display: flex; align-items: flex-start; gap: 0.5rem; padding: 0.35rem; }
+.po-status { display: inline-block; border-radius: 999px; padding: 0.1rem 0.55rem; font-size: 0.8rem; font-weight: 600; }
+.po-status-active { color: #166534; background: #dcfce7; }
+.po-status-cancelled { color: #991b1b; background: #fee2e2; }
+.po-detail-list { display: grid; gap: 0.4rem; margin: 0.5rem 0; }
+.po-detail-item { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; min-width: 0; }
+.po-list-item input[type="checkbox"] { width: auto; flex: 0 0 auto; }
+.po-list-item span, .po-detail-item span, .po-detail-item strong, .table-po-badge, .doc-meta-pill-po { min-width: 0; overflow-wrap: anywhere; word-break: break-word; }
+
+
 :root {
   --login-bg: #0b1611;
   --login-surface: #0f1f17;
