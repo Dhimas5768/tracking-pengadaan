@@ -532,23 +532,24 @@ a { color: inherit; }
 
 .doc-header {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: flex-start;
-  gap: var(--space-xl);
+  gap: 16px;
   padding-bottom: 28px;
   border-bottom: 1px solid var(--color-rule);
   margin-bottom: 28px;
 }
 
 .doc-summary {
+  flex: 1 1 360px;
   min-width: 0;
-  flex: 1;
 }
 
 .doc-no {
   display: flex;
   align-items: center;
-  gap: var(--space-sm);
+  gap: 8px;
   flex-wrap: wrap;
   color: var(--color-muted);
   font-size: var(--text-sm);
@@ -571,7 +572,7 @@ a { color: inherit; }
 .doc-meta-pill + .doc-meta-pill::before {
   content: "";
   position: absolute;
-  left: calc(-1 * var(--space-sm));
+  left: -4px;
   width: 1px;
   height: 16px;
   background: var(--color-rule);
@@ -583,11 +584,11 @@ a { color: inherit; }
 }
 
 .doc-title {
-  max-width: 24ch;
   font-size: var(--text-title);
   line-height: 1.25;
   margin: 0;
   padding-top: var(--space-xs);
+  word-break: normal;
   overflow-wrap: break-word;
   min-width: 0;
 }
@@ -606,6 +607,9 @@ a { color: inherit; }
   font-size: var(--text-sm);
   line-height: 1.6;
   color: var(--color-ink-2);
+  word-break: normal;
+  overflow-wrap: break-word;
+  min-width: 0;
 }
 
 .badges {
@@ -613,7 +617,8 @@ a { color: inherit; }
   flex-direction: column;
   align-items: flex-end;
   gap: var(--space-xs);
-  flex-shrink: 0;
+  flex: 0 1 380px;
+  max-width: 100%;
 }
 
 .badge-pic,
@@ -624,10 +629,14 @@ a { color: inherit; }
   align-items: center;
   min-height: 28px;
   padding: var(--space-2xs) var(--space-sm);
-  border-radius: var(--radius-pill);
+  border-radius: 14px;
   font-size: var(--text-xs);
   font-weight: 700;
-  white-space: nowrap;
+  white-space: normal;
+  word-break: break-word;
+  overflow-wrap: anywhere;
+  line-height: 1.4;
+  text-align: left;
   font-variant-numeric: tabular-nums;
 }
 
@@ -653,10 +662,14 @@ a { color: inherit; }
   display: inline-flex;
   margin-top: var(--space-2xs);
   padding: var(--space-2xs) var(--space-sm);
-  border-radius: var(--radius-pill);
+  border-radius: 14px;
   font-size: var(--text-xs);
   font-weight: 700;
-  white-space: nowrap;
+  white-space: normal;
+  word-break: break-word;
+  overflow-wrap: anywhere;
+  line-height: 1.4;
+  text-align: left;
   font-variant-numeric: tabular-nums;
 }
 
